@@ -14,8 +14,12 @@ assert.equal(await load.call(editor,file('large.tks','bad',2097153)),false);asse
 assert.equal(await load.call(editor,{...file('bad.tks'),text:async()=>{throw Error('read failed')}}),false);assert.equal(editor.loading,false);
 const body=app.split('// Capture script drops before workspace-specific import handlers.')[1].split('}, true);')[0].split('(e) => {')[1];
 const handler=new Function('toast',`return async function(e){${body}}`)(toast);
-const host={script:{openFile:async f=>{opened.push(f.name);return approve;}},setViewMode:m=>switches.push(m)};
+const host={viewMode:'design',script:{openFiles:async files=>{opened.push(files.map(f=>f.name));}}};
 const drop=async files=>{let stopped=0;await handler.call(host,{dataTransfer:{files},preventDefault(){},stopImmediatePropagation(){stopped++}});return stopped;};
-assert.equal(await drop([file('model.stl')]),0);assert.equal(await drop([]),0);assert.equal(await drop([file('A.TKS')]),1);assert.deepEqual(switches,['script']);
-assert.equal(await drop([file('a.tks'),file('b.stl')]),1);assert.equal(opened.length,1);approve=false;await drop([file('b.tks')]);assert.equal(switches.length,1);
+assert.equal(await drop([file('model.stl')]),0);assert.equal(await drop([]),0);
+assert.equal(await drop([file('A.TKS')]),1);assert.deepEqual(opened,[['A.TKS']]);
+assert.equal(await drop([file('a.tks'),file('b.stl')]),1);assert.deepEqual(opened.at(-1),['a.tks','b.stl']);
+assert.equal(await drop([file('a.txt')]),0);
+host.viewMode='script';assert.equal(await drop([file('a.txt')]),1);assert.deepEqual(opened.at(-1),['a.txt']);
+host.viewMode='craft';assert.equal(await drop([file('a.tks')]),0);
 console.log('Script drop routing and file replacement tests passed');

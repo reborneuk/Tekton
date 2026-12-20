@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const doc=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(new URL('../src/renderer/core/doc.js',import.meta.url),'utf8').replace("import * as THREE from 'three';",'')).toString('base64'));
+import * as doc from '../src/renderer/core/doc.js';
 const mat4=a=>({a:[...a],invert(){this.a[12]*=-1;this.a[13]*=-1;this.a[14]*=-1;return this},multiply(b){for(let i=12;i<15;i++)this.a[i]+=b.a[i];return this},clone(){return mat4(this.a)},toArray(a){this.a.forEach((v,i)=>a[i]=v);return a}});
 const src=fs.readFileSync(new URL('../src/renderer/view/fillet-preview.js',import.meta.url),'utf8').split('export function filletNode')[1];
 const fresh=doc.makeShape('mesh',{mesh:{id:'testmesh',positions:new Float32Array([1,2,3,4,5,6,7,8,9])}});fresh.matrix[12]=20;

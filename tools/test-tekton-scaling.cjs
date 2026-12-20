@@ -6,7 +6,7 @@ const method = source.slice(source.indexOf('  _editLabel(key,'),source.indexOf('
 function run(key, uniform, value, action='Enter', changed=false, centred=false) {
  const calls=[]; let input; let timer;
  const box={min:{x:0,y:0,z:0},max:{x:10,y:20,z:30}};
- const ed={selection:new Set(['a']), movableNodes:()=>[1], units:'mm', ruler:{x:2,y:3},setSize:(...a)=>calls.push(['size',...a]),setPosition:(...a)=>calls.push(['pos',...a])};
+ const ed={selection:new Set(['a']), movableNodes:()=>[1], movementAxes:()=>({local:false}), units:'mm', ruler:{x:2,y:3},setSize:(...a)=>calls.push(['size',...a]),setPosition:(...a)=>calls.push(['pos',...a])};
  const el={append(){},classList:{add(){},remove(){}}};
  const ctx={h:()=>input={events:{},addEventListener(k,f){this.events[k]=f},focus(){},select(){},remove(){}},formatLength:String,parseLength:Number,clearTimeout(){timer=null},setTimeout(f){timer=f;return 1},LIVE_MS:1000};
  const obj=vm.runInNewContext('({'+method+'})',ctx); Object.assign(obj,{editor:ed,box,labels:{[key]:{el}},refresh(){}});
