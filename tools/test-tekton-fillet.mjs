@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {featureEdges} from '../src/renderer/core/fillet-edges.js';
+const p=[[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]];
+const t=[0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7];
+assert.equal(featureEdges(p,t).length,12);
+assert.equal(featureEdges(t.map(i=>p[i]),t.map((_,i)=>i)).length,12);
+assert.equal(featureEdges(p,[0,1,2,0,2,3]).length,0);
+const v=[],idx=[];for(let i=0;i<48;i++){const a=i*Math.PI/24;v.push([Math.cos(a),Math.sin(a),0],[Math.cos(a),Math.sin(a),1]);}v.push([0,0,0],[0,0,1]);for(let i=0;i<48;i++){const a=2*i,b=2*((i+1)%48);idx.push(a,b,b+1,a,b+1,a+1,96,b,a,97,a+1,b+1);}assert.equal(featureEdges(v,idx).length,96);console.log('PASS cube, unwelded cube, flat triangulation, cylinder rims');
+const {edgeChains}=await import('../src/renderer/core/fillet-edges.js');
+const cube=featureEdges(p,t), cc=edgeChains(cube);assert.equal(new Set(cc.values()).size,12);
+const rims=featureEdges(v,idx), rc=edgeChains(rims);assert.deepEqual([...new Set(rc.values())].map(c=>c.length).sort(),[48,48]);
+const arc=[];for(let i=0;i<20;i++){const point=j=>[Math.cos(j*Math.PI/20),Math.sin(j*Math.PI/20),0];arc.push({key:`${i}:${i+1}`,a:point(i),b:point(i+1)});}arc.push({key:'20:21',a:arc[19].b,b:[-2,0,0]});const ac=edgeChains(arc);assert.equal(ac.get(arc[10]).length,20);assert.equal(ac.get(arc[20]).length,1);assert.equal(edgeChains(arc,2).get(arc[10]).length,1);
+const branch=[{key:'0:1',a:[0,0,0],b:[1,0,0]},{key:'1:2',a:[1,0,0],b:[2,0,0]},{key:'1:3',a:[1,0,0],b:[1,1,0]}];assert.equal(edgeChains(branch).get(branch[0]).length,1);console.log('PASS cube corners, closed rims, curved chain, end corner, tolerance, branch stop');

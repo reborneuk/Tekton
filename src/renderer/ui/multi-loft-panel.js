@@ -1,0 +1,14 @@
+import {h,button,modal} from './dom.js';
+import {makeShape} from '../core/doc.js';
+import {loftMesh,defaultLoft} from '../core/multi-loft.mjs';
+export function multiLoftDialog(app){
+ const ed=app.editor, selected=ed.selectedNodes(), existing=selected.length===1&&selected[0].kind==='multiloft'&&!selected[0].locked?selected[0]:null;
+ const p=existing?.params||{}, m=modal({title:existing?'Edit Multi-Profile Loft':'Multi-Profile Loft',width:680});
+ const text=h('textarea',{value:p.loftText??defaultLoft,rows:10,spellcheck:false,style:{width:'100%',fontFamily:'monospace'}});
+ const select=(values,value)=>{const e=h('select',{},values.map(v=>h('option',{value:v},v.toUpperCase())));e.value=value;return e;};
+ const mode=select(['smooth','linear'],p.loftMode??'smooth'),axis=select(['x','y','z'],p.loftAxis??'z'),steps=h('input',{type:'number',min:1,max:64,value:p.loftSteps??12});
+ const status=h('p',{}), preview=h('canvas',{width:600,height:220,style:{width:'100%',background:'#17232c'}}), apply=button({label:'Apply',cls:'btn-primary',onClick:()=>{const q=update();if(!q)return;if(existing){if(ed.node(existing.id)!==existing||existing.locked)return;existing.params={...existing.params,...q};ed.sync();ed.commit();ed.emit('transform');}else ed.addNode(makeShape('multiloft',q,'#438bc5','Multi-Profile Loft'));m.close();}});
+ function update(){const q={loftText:text.value,loftMode:mode.value,loftAxis:axis.value,loftSteps:Number(steps.value)};const ctx=preview.getContext('2d');ctx.clearRect(0,0,600,220);try{const mesh=loftMesh(q.loftText,q.loftMode,q.loftSteps,q.loftAxis);const pts=[];for(let i=0;i<mesh.vertices.length;i+=3){const [x,y,z]=mesh.vertices.slice(i,i+3);pts.push([x*.8-y*.6,z*.9+(x*.6+y*.8)*.35]);}let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;for(const [x,y] of pts){xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y);}const s=Math.min(560/(xmax-xmin||1),180/(ymax-ymin||1));ctx.strokeStyle='#58b9dc';ctx.lineWidth=.65;ctx.beginPath();for(let i=0;i<mesh.indices.length;i+=3){for(let j=0;j<3;j++){const [x,y]=pts[mesh.indices[i+j]],a=300+(x-(xmin+xmax)/2)*s,b=110-(y-(ymin+ymax)/2)*s;if(j===0)ctx.moveTo(a,b);else ctx.lineTo(a,b);}ctx.closePath();}ctx.stroke();status.textContent=`${mesh.indices.length/3} triangles · closed caps`;apply.disabled=false;return q;}catch(e){status.textContent=e.message;apply.disabled=true;return null;}}
+ for(const el of [text,mode,axis,steps])el.addEventListener('input',update);
+ m.body.append(h('p',{},'One profile per line: station, then counter-clockwise XY pairs. Use the same point count and corresponding starting point on each line. Add or remove lines to change stations.'),text,h('div',{style:{display:'flex',gap:'12px',alignItems:'center'}},'Axis',axis,'Interpolation',mode,'Steps per interval',steps),preview,status,h('div',{class:'modal-actions'},button({label:'Cancel',onClick:()=>m.close()}),apply));update();
+}

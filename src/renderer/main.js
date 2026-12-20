@@ -1,0 +1,70 @@
+import * as THREE from 'three';
+import { App } from './app.js';
+import * as shapes from './core/shapes.js';
+import * as doc from './core/doc.js';
+import * as geometry from './core/geometry.js';
+import * as io from './core/io.js';
+import * as solid from './core/solid.js';
+import * as dialogs from './ui/dialogs.js';
+import * as meshops from './core/meshops.js';
+import * as meshanalysis from './core/meshanalysis.js';
+import * as laserModel from './laser/model.js';
+import * as laserGcode from './laser/gcode.js';
+import * as laserOps from './laser/ops.js';
+import * as laserIo from './laser/io.js';
+import * as laserTools from './laser/tools.js';
+import * as laserDepth from './laser/depthmap.js';
+import * as depthai from './core/depthai.js';
+import * as laserBox from './laser/boxmaker.js';
+import * as laserExtras from './laser/extras.js';
+import * as cncCam from './cnc/cam.js';
+import * as cncGcode from './cnc/gcode.js';
+import * as cncWizards from './cnc/wizards.js';
+import * as cncDialogs from './cnc/dialogs.js';
+import * as cncTools from './cnc/tooldb.js';
+import { GrblSim } from './cnc/grblsim.js';
+import * as expr from './core/expr.js';
+import * as gizmo from './view/gizmo.js';
+import * as sketch from './ui/sketch.js';
+import * as relief from './core/relief.js';
+import * as drawing from './core/drawing.js';
+import * as tiling from './core/tiling.js';
+import * as laserNest from './laser/nest.js';
+import * as tiledialog from './ui/tiledialog.js';
+import * as palette from './ui/palette.js';
+import * as versions from './ui/versions.js';
+import * as printtools from './core/printtools.js';
+import * as printui from './ui/printtools.js';
+import * as gif from './core/gif.js';
+import * as lessons from './ui/lessons.js';
+import { platform } from './platform.js';
+import { installTouch } from './touch.js';
+
+installTouch();
+const app = new App();
+// Handy for debugging and automated checks from DevTools (F12).
+window.dabble = app;
+window.dabbleLib = { depthai, THREE, printtools, printui, gif, lessons, shapes, doc, geometry, io, solid, dialogs, meshops, meshanalysis, expr, gizmo, sketch, relief, drawing, tiling, tiledialog, palette, versions, platform, laser: { model: laserModel, gcode: laserGcode, ops: laserOps, io: laserIo, tools: laserTools, depthmap: laserDepth, boxmaker: laserBox, extras: laserExtras, nest: laserNest }, cnc: { cam: cncCam, gcode: cncGcode, wizards: cncWizards, dialogs: cncDialogs, tooldb: cncTools, GrblSim } };
+app.init().catch((err) => {
+  console.error(err);
+  const boot = document.getElementById('boot');
+  if (!boot) return;
+  const sub = boot.querySelector('.boot-sub');
+  sub.textContent = 'DabbleCAD could not start: ' + (err && err.message ? err.message : err);
+  // Most start-up failures are graphics related: switch to the software renderer and
+  // restart once by itself; if that fails too, offer the button.
+  const graphics = /webgl|context/i.test(String(err && err.message));
+  if (window.dabbleNative && graphics && app.settings && app.settings.gpu !== 'off') {
+    sub.textContent = 'Graphics acceleration is not available here. Restarting with software rendering…';
+    window.dabbleNative.setSettings({ gpu: 'off', gpuAutoDisabled: true }).then(() => window.dabbleNative.relaunch());
+    return;
+  }
+  if (window.dabbleNative) {
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-primary';
+    btn.style.marginTop = '14px';
+    btn.textContent = 'Restart with software rendering';
+    btn.onclick = async () => { await window.dabbleNative.setSettings({ gpu: 'off' }); window.dabbleNative.relaunch(); };
+    boot.append(btn);
+  }
+});

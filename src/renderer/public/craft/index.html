@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>Tekton Craft V0.08</title><link rel="stylesheet" href="craft-ui-v0.03.css"></head>
+<body>
+<header class="topbar"><div class="brand"><span class="mark">T</span> Tekton <span class="mode">Craft</span></div><span class="muted">V0.08</span><div class="spacer"></div><button id="reset">Reset dimensions</button><button id="one" disabled>Export sheet SVG</button><button id="all" class="primary" disabled>Export all sheets ZIP</button></header>
+<div class="workspace">
+<aside class="palette"><h2>Templates</h2><div id="templates"></div></aside>
+<main class="main"><div class="toolbar"><button id="fit">Fit all</button><button id="minus" title="Zoom out">−</button><button id="plus" title="Zoom in">+</button><span id="zoom" class="muted"></span><div class="spacer"></div><label class="check"><input type="checkbox" id="labels" checked> Face &amp; join labels</label><span class="legend"><i></i> Cut</span><span class="legend score"><i></i> Score</span><span class="legend" style="color:#e8b56d">■ Closure flap</span></div>
+<div id="viewport" tabindex="0" aria-label="Sheet preview. Scroll to zoom, drag to pan."><svg id="preview" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Box cutting and scoring sheets"></svg><div id="empty" hidden></div></div>
+<div class="sheetbar"><span class="muted">Select sheet</span><div id="sheetbuttons"></div><div class="spacer"></div><span id="sheetdimensions"></span></div>
+</main>
+<aside class="properties"><h2 id="templateName">Polygonal box</h2><div class="section"><div class="field"><label for="unit">Display units</label><select id="unit"><option>mm</option><option>cm</option><option>in</option></select></div><div class="field"><label for="dimension">Dimensions are</label><select id="dimension"><option>Internal</option><option>External</option></select></div><div id="parameters"></div><div id="effective" class="muted explanation"></div></div>
+<h2>Sheet layout</h2><div class="section">
+<div class="field"><label for="sheet">Sheet preset</label><select id="sheet"></select></div>
+<div id="custom" hidden></div>
+<div class="field"><label for="orientation">Orientation</label><select id="orientation"><option>Auto</option><option>Portrait</option><option>Landscape</option></select></div>
+<div id="spacing"></div>
+<label class="check" style="margin-bottom:9px"><input id="preferAttached" type="checkbox" checked> Keep walls attached to base / lid</label>
+<label class="check" style="margin-bottom:9px"><input id="centreSheet" type="checkbox"> Centre design on each sheet</label>
+<div class="field stack"><label for="mode">Splitting</label><select id="mode"><option>Automatic</option><option>Single piece</option><option>Individual panels</option></select></div>
+<div class="field stack"><label for="optimisation">Optimisation</label><select id="optimisation"><option>Easy assembly</option><option>Save material</option><option>Balanced</option></select></div><p id="optimisationHelp" class="explanation muted"></p>
+<p class="explanation muted">Automatic splitting preserves whole faces and adds glue tabs at new joins. Closure hinges stay connected; single piece means one piece per assembled component.</p>
+</div>
+<h2>Layout result</h2><div class="section"><div id="result" aria-live="polite"></div><div id="componentStatus" class="explanation muted"></div><p id="warning" class="error" role="alert" hidden></p></div>
+</aside></div>
+<footer><span id="status" role="status">Preparing preview…</span><div class="spacer"></div><span class="muted">Scroll to zoom · Drag to pan · Click a sheet to select</span></footer>
+<script src="craft-geometry-v0.03.js"></script><script src="craft-ui-v0.03.js"></script>
+</body></html>

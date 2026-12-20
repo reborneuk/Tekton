@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {parseScript} from '../src/renderer/script/parser.mjs';
+const parse=s=>parseScript('BOX A 80 20 10\n'+s)[0];
+assert.deepEqual(parse('BEND X -90').operation,{type:'bend',axis:'x',angle:-90});
+assert.equal(parse('BEND Z 0').operation,undefined);
+assert.deepEqual(parse('HOLLOW 2').operation,{type:'hollow',wall:2,resolution:80,openBottom:false,tube:false});
+assert.equal(parse('HOLLOW 2 OPEN 64').operation.openBottom,true);
+assert.equal(parse('HOLLOW 2 TUBE 200').operation.tube,true);
+assert.equal(parse('BEND Y 90\nCOLOUR Blue').color,'#1e88e5');
+for(const s of ['BEND Q 90','BEND X 361','HOLLOW 0.1','HOLLOW 2 bad','HOLLOW 2 OPEN 201','HOLLOW 2 OPEN 20.5','HOLE\nHOLLOW 2','BEND X 90\nSIZE 1 2 3','HOLLOW 2\nBEND X 90'])assert.throws(()=>parse(s));
+assert.throws(()=>parseScript('BOX A 1 2 3\nBOX B 1 2 3\nBUNDLE ALL\nBEND X 90'));
+console.log('PASS operation parsing, defaults, modes, bounds and sequencing');

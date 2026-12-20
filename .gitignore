@@ -1,0 +1,34 @@
+node_modules/
+dist/
+release/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.dabble
+*.meta.json
+coverage/
+
+# Local work / credentials / generated output
+*.tekton
+*.tks
+!Adjustable\ Parts/*.tks
+tests/Test1/
+tests/Test2/
+tests/Test3/
+android/local.properties
+android/.gradle/
+android/app/build/
+.vscode/
+.idea/
+*.tmp
+*.bak

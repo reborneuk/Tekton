@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {parseScript,countScriptObjects} from '../src/renderer/script/parser.mjs';
+import {selectEdges} from '../src/renderer/script/selectors.mjs';
+const p=s=>parseScript('BOX A 40 30 20\n'+s);
+assert.equal(p('MIRROR X')[0].mirror,'x');
+assert.deepEqual(p('FILLET TOP 2')[0].operation,{type:'fillet',selector:'top',radius:2});
+const r=p('RIM "Lip" Z 20 0 15 1 3 0.2\nCOLOUR Blue');assert.equal(countScriptObjects(r),2);assert.equal(r[1].rimSource.name,'A');assert.equal(r[1].color,'#1e88e5');
+for(const s of ['MIRROR Q','FILLET SIDE 2','FILLET TOP -1','RIM Lip Z 20 0 15 1 3 -1','BEND X 90\nFILLET TOP 2','MIRROR X\nMOVE 1 2 3'])assert.throws(()=>p(s));
+const edges=[{a:[0,0,10],b:[10,0,10]},{a:[0,0,0],b:[10,0,0]},{a:[0,0,0],b:[0,0,10]}];for(const [i,s] of ['top','bottom','vertical'].entries())assert.deepEqual(selectEdges(edges,[0,0,0],[10,10,10],s),[edges[i]]);assert.equal(selectEdges(edges,[0,0,0],[10,10,10],'all').length,3);
+console.log('PASS mirror, fillet, rim parsing and geometric selectors');

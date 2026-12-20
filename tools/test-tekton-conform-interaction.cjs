@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const s=fs.readFileSync('src/renderer/editor.js','utf8');
+const names=['touch','finishTransform','clearConformPreview','clearConform','applyConform','_leftDown'];
+const methods=names.map(n=>{const start=s.indexOf('  '+n+'(');const end=s.indexOf('\n  }',start);const line=s.indexOf('\n',start);return s.slice(start,s.slice(start,line).endsWith('}')?line:end+4);});
+const E=vm.runInNewContext('(class {'+methods.join('\n')+'})');
+const ed=new E(), source={id:'a',matrix:[1]},target={id:'b',matrix:[2]};let events=[], commits=0, syncs=0, replaced=0, removed=0;
+Object.assign(ed,{meshes:new Map(),viewport:{helpers:{remove(){removed++}},requestRender(){}},emit(x){events.push(x)},node(id){return id==='a'?source:target},sync(){syncs++},commit(){commits++},setTool(){this.clearConform()},replaceNodes(){replaced++}});
+const start=()=>ed.conform={source,target,initialMatrix:[1],sourceMatrix:[...source.matrix],targetMatrix:[2],result:[{}],ghost:{material:{dispose(){}}}};
+start();source.matrix=[3];ed.touch([source]);assert.equal(ed.conform.result,null);assert.equal(ed.conform.target,target);assert.equal(removed,1);assert.ok(events.includes('conform-preview'));ed.finishTransform();assert.equal(commits,0);assert.equal(syncs,0);ed.clearConform();assert.equal(source.matrix[0],1);
+start();source.matrix=[4];ed.touch([source]);ed.applyConform();assert.equal(replaced,0);ed.conform.result=[{}];ed.conform.sourceMatrix=[4];ed.applyConform();assert.equal(replaced,1);assert.equal(source.matrix[0],4);assert.equal(ed.conform,null);ed.finishTransform();assert.equal(commits,1);assert.equal(syncs,1);
+start();ed.tool='conform';ed.pickNode=()=>({node:source});let drag=0,pick=0;ed._dragMove=()=>drag++;ed.pickConform=()=>pick++;ed._leftDown({});ed._leftDown({shiftKey:true});assert.equal(drag,1);assert.equal(pick,1);
+console.log('PASS: preview invalidation, target retention, temporary transforms, cancel, apply, ordinary transform and target picking');

@@ -1,0 +1,85 @@
+{
+  "appId": "local.tekton.desktop",
+  "productName": "Tekton",
+  "copyright": "DabbleCAD copyright 2026 DJMcNewgent; modified by Tekton contributors",
+  "directories": {
+    "output": "release/${version}",
+    "buildResources": "build"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/main.js",
+    "electron/slicer.cjs",
+    "electron/preload.js",
+    "electron/updater.js",
+    "electron/models.js",
+    "build/icon.png",
+    "package.json",
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES.md",
+    "TEKTON-CHANGES.md"
+  ],
+  "asar": true,
+  "extraResources": [
+    {
+      "from": "LICENSE",
+      "to": "LICENSE.DabbleCAD.txt"
+    },
+    {
+      "from": "NOTICE",
+      "to": "NOTICE.DabbleCAD.txt"
+    },
+    {
+      "from": "THIRD_PARTY_NOTICES.md",
+      "to": "THIRD_PARTY_NOTICES.md"
+    }
+  ],
+  "npmRebuild": false,
+  "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+  "win": {
+    "icon": "build/icon.ico",
+    "target": [
+      "nsis",
+      "zip"
+    ]
+  },
+  "nsis": {
+    "artifactName": "${productName}-${version}-win-${arch}-setup.${ext}",
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "deleteAppDataOnUninstall": false,
+    "runAfterFinish": false,
+    "license": "LICENSE"
+  },
+  "mac": {
+    "icon": "build/icon.svg",
+    "category": "public.app-category.graphics-design",
+    "target": [
+      "dmg",
+      "zip"
+    ],
+    "identity": "-",
+    "hardenedRuntime": false,
+    "notarize": false
+  },
+  "linux": {
+    "icon": "build/icon.png",
+    "category": "Graphics",
+    "executableName": "tekton",
+    "target": [
+      {
+        "target": "AppImage",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "artifactName": "${productName}-${version}-x86_64.${ext}"
+  },
+  "toolsets": {
+    "appimage": "1.0.3"
+  },
+  "publish": null
+}

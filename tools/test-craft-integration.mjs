@@ -1,0 +1,70 @@
+// Source-level integration regression. Executes real app.js workspace,
+// event routing and Craft adapter methods with a minimal mock DOM.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
+const dir=path.dirname(fileURLToPath(import.meta.url)),root=path.join(dir,'../src/renderer');
+const require=createRequire(import.meta.url),G=require('../src/renderer/public/craft/craft-geometry-v0.03.js');
+const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+const el=()=>{const classes=new Set();return {style:{},dataset:{},children:[],classList:{toggle(n,v){if(v)classes.add(n);else classes.delete(n);},contains:n=>classes.has(n)},append(x){this.children.push(x);},setAttribute(n,v){this[n]=v;},addEventListener(n,f){this[n]=f;}};};
+const appRoot=el(),docEvents={},winEvents={},messages=[],saves=[];
+const document={baseURI:'file:///C:/example/Tekton/dist/index.html',documentElement:{dataset:{}},getElementById:()=>appRoot,querySelector:()=>null,addEventListener(n,f){(docEvents[n]??=[]).push(f);},createElement(){return {...el(),contentWindow:{postMessage(m){messages.push(m);}}};}};
+const window={addEventListener(n,f){(winEvents[n]??=[]).push(f);}};
+const platform={onBeforeClose(){},onOpenFile(){}};
+const context=vm.createContext({document,window,platform,URL,Uint8Array,Number,console,isGeordieShortcut:()=>false,effectiveTheme:t=>t});
+vm.runInContext(read('craft/workspace.js').replace(/^import .*;$/mg,'').replace('export class CraftWorkspace','class CraftWorkspace')+'\nglobalThis.CraftWorkspace=CraftWorkspace;',context);
+vm.runInContext(read('app.js').replace(/^import .*;$/mg,'').replace('export class App','class App')+'\nglobalThis.App=App;',context);
+const app=new context.App(),rootEl=el(),active={},calls=[];
+const adapter=new context.CraftWorkspace(rootEl,'dark',async o=>{saves.push(o);return 'C:/example/Downloads/'+o.defaultName;});
+const ws=name=>({setActive(v){active[name]=v;},themeChanged(){},importData(){calls.push(name);}});
+Object.assign(app,{viewMode:'design',last3d:'design',meshMode:{active:false},modeSeg:{children:['design','blocks','bricks'].map(n=>({...el(),dataset:{mode:n}})),style:{}},wsTabs:Object.fromEntries(['3d','laser','cnc','vcnc','script','craft'].map(n=>[n,el()])),
+ editor:{doc:{nodes:[{id:'original-box'}]},disabled:false,setTool(){},clearSelection(){},on(){},duplicate(){calls.push('duplicate');}},laser:ws('laser'),cnc:ws('cnc'),vcnc:ws('vcnc'),craft:adapter,script:{openFiles(){calls.push('script');}},
+ viewport:{resize(){},requestRender(){},objects:{visible:true},setTheme(){}},section:{on:false},explode:{on:false},viewEl:el(),voxelBar:el(),_clearVoxels(){},_rebuildVoxels(){},dashboard:{isOpen:false},_syncThemeButton(){},settings:{theme:'dark'},importData(){calls.push('3d');}});
+const model=JSON.stringify(app.editor.doc);
+function mode(m){
+ app.setViewMode(m);
+ const key=['design','blocks','bricks'].includes(m)?'3d':m;
+ for(const [n,b] of Object.entries(app.wsTabs))assert.equal(b.classList.contains('active'),n===key,n+' tab in '+m);
+ for(const n of ['laser','cnc','vcnc','script','craft'])assert.equal(appRoot.classList.contains(n+'-mode'),m===n,n+' css in '+m);
+ for(const n of ['laser','cnc','vcnc'])assert.equal(active[n],n===m,n+' active in '+m);
+ assert.equal(app.editor.disabled,m!=='design');
+ assert.equal(app._isFlat(),['laser','cnc','vcnc','script','craft'].includes(m));
+ assert.equal(adapter.active,m==='craft');
+ assert.equal(JSON.stringify(app.editor.doc),model);
+}
+mode('blocks');mode('craft');assert.equal(app.last3d,'blocks');assert.equal(rootEl.children.length,1);
+const frame=adapter.frame;assert.equal(frame.src,'file:///C:/example/Tekton/dist/craft/index.html?embedded=1&theme=dark');
+for(const m of ['laser','craft','cnc','craft','vcnc','script','craft','bricks','design','craft'])mode(m);
+assert.equal(rootEl.children.length,1);assert.equal(adapter.frame,frame);
+await adapter._message({source:frame.contentWindow,data:{type:'tekton-craft-ready'}});assert.equal(adapter.ready,true);
+app.settings.theme='light';app._applyTheme();assert.equal(messages.at(-1).theme,'light');
+app._wire();
+const file={name:'example.svg',arrayBuffer:async()=>new ArrayBuffer(0)};
+const event=f=>({dataTransfer:{files:[f]},preventDefault(){},stopImmediatePropagation(){}});
+for(const handler of winEvents.drop)await handler(event(file));
+for(const handler of winEvents.drop)await handler(event({...file,name:'example.tks'}));
+assert.equal(calls.length,0,'craft must not import in another workspace');
+app._key({key:'k',ctrlKey:true,target:{tagName:'DIV'},preventDefault(){throw Error('unexpected shortcut');}});
+mode('laser');for(const handler of winEvents.drop)await handler(event(file));assert.deepEqual(calls,['laser']);
+mode('design');for(const handler of winEvents.drop)await handler(event(file));assert.deepEqual(calls,['laser','3d']);
+mode('craft');
+const sample=G.templates[2].build(),svg=G.svg(sample.sheets[0]),zip=G.exportZip(sample);
+const send=(data,source=frame.contentWindow)=>adapter._message({source,data});
+await send({type:'tekton-craft-export',requestId:1,name:'separate-lid-sheet-01.svg',data:svg});
+assert.equal(saves.length,1);assert.equal(saves[0].data,svg);assert.equal(saves[0].filters[0].extensions[0],'svg');assert.equal(messages.at(-1).status,'saved');
+await send({type:'tekton-craft-export',requestId:2,name:'Tekton-separate-lid-sheets.zip',data:zip});
+assert.equal(saves.length,2);assert.deepEqual(saves[1].data,zip);assert.equal(messages.at(-1).status,'saved');
+await send({type:'tekton-craft-export',requestId:3,name:'../oops.svg',data:svg});assert.equal(saves.length,2);assert.equal(messages.at(-1).status,'error');
+await send({type:'tekton-craft-export',requestId:4,name:'test.svg',data:svg},{});assert.equal(saves.length,2);
+mode('design');await send({type:'tekton-craft-export',requestId:5,name:'test.svg',data:svg});assert.equal(saves.length,2);
+mode('craft');adapter.saveDialog=async()=>null;
+await send({type:'tekton-craft-export',requestId:6,name:'test.svg',data:svg});assert.equal(messages.at(-1).status,'cancelled');
+adapter.saveDialog=async()=>{throw Error('write failed');};
+await send({type:'tekton-craft-export',requestId:7,name:'test.svg',data:svg});assert.equal(messages.at(-1).status,'error');assert.equal(adapter.saving,false);
+assert.equal(JSON.stringify(app.editor.doc),model);
+for(const file of ['index.html','craft-ui-v0.03.css','craft-ui-v0.03.js','craft-geometry-v0.03.js'])assert(fs.existsSync(path.join(root,'public/craft',file)));
+assert.equal(sample.pieceCount,3);assert.equal(sample.sheets.length,2);
+console.log('Craft integration: workspace routing, frame lifetime, theme, hidden-import guard, keyboard guard, native SVG/ZIP export, cancellation/failure, rejected messages and project isolation passed.');

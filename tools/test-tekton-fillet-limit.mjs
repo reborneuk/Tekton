@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {filletRadiusLimit as limit} from '../src/renderer/core/fillet-limit.js';
+const p=[];for(const x of [0,50])for(const y of [0,2.5])for(const z of [0,40])p.push([x,y,z]);
+const edge=x=>({a:[x,0,40],b:[x,2.5,40],n:[[x?1:-1,0,0],[0,0,1]]});
+assert.equal(limit(p,[edge(0)],1.25),40);
+assert.equal(limit(p,[edge(0),edge(50)],1.25),25);
+const long={a:[0,0,40],b:[50,0,40],n:[[0,-1,0],[0,0,1]]};
+assert.equal(limit(p,[long],1.25),2.5);
+assert.equal(limit(p,[long,edge(0)],1.25),1.25);
+assert.equal(limit([...p,[1,1,1]],[edge(0)],1.25),1.25);
+const rot=([x,y,z])=>[(x-y)/Math.sqrt(2),(x+y)/Math.sqrt(2),z];
+const es=[edge(0),edge(50)].map(e=>({a:rot(e.a),b:rot(e.b),n:e.n.map(rot)}));assert(Math.abs(limit(p.map(rot),es,1.25)-25)<1e-8);
+console.log('PASS single and paired short edges, long edge, mixed selection, non-box fallback, rotated box');

@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {movementBasis,displacement} from '../src/renderer/core/movement-axes.mjs';
+const I=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+const c=Math.cos(Math.PI/6),s=Math.sin(Math.PI/6),R=[c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1];
+assert.equal(movementBasis('intelligent',[I]).local,false);
+assert.equal(movementBasis('world',[R]).local,false);
+assert.equal(movementBasis('local',[I]).local,true);
+const a=movementBasis('intelligent',[R]);assert.equal(a.local,true);
+const d=displacement(a.axes,[0,0,-10]);assert.ok(Math.abs(d[0]+5)<1e-9);assert.ok(Math.abs(d[2]+10*c)<1e-9);
+assert.equal(movementBasis('intelligent',[R,I]).local,false);
+assert.equal(movementBasis('intelligent',[R,R]).local,true);
+assert.equal(movementBasis('local',[R,I]).local,true);
+const scaled=R.map((v,i)=>i<12&&i%4!==3?v*3:v);assert.ok(Math.abs(displacement(movementBasis('local',[scaled]).axes,[0,0,10])[0]-5)<1e-9);
+console.log('Movement basis regression tests passed');

@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {parseScript} from '../src/renderer/script/parser.mjs';
+const catalogue=[{id:'frustum',kind:'cone'},{id:'text',kind:'text'},{id:'gen-loft',kind:'loft'}];
+const kinds={cone:{params:[{key:'top',type:'range',min:0,max:20}]},text:{params:[{key:'text',type:'text'},{key:'font',type:'font'}]},loft:{params:[{key:'from',type:'select',options:['square','circle']}]}};
+const parse=s=>parseScript(s,catalogue,kinds);
+const [a,b,c]=parse('SHAPE frustum A\nSIZE 50.5 50.5 22\nPARAM top 6.6\nSHAPE text B\nPARAM text "UNITED STATES"\nPARAM font "Sans Bold"\nSHAPE gen-loft C\nPARAM from circle');
+assert.deepEqual(a.size,[50.5,50.5,22]);assert.equal(a.params.top,6.6);assert.equal(b.params.text,'UNITED STATES');assert.equal(c.params.from,'circle');
+for(const s of ['SIZE 1 2 3','SHAPE frustum A\nSIZE 0 2 3','SHAPE frustum A\nPARAM top 21','SHAPE frustum A\nPARAM nope 1','SHAPE text A\nPARAM text unquoted','SHAPE gen-loft A\nPARAM from invalid','BOX A 1 2 3\nBOX B 1 2 3\nBUNDLE ALL\nSIZE 1 2 3'])assert.throws(()=>parse(s));
+assert.deepEqual(parse('CYLINDER A 5 20')[0].size,[10,10,20]);
+console.log('SIZE, PARAM range/text/select/font, invalid input and legacy syntax passed');

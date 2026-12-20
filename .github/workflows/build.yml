@@ -1,0 +1,45 @@
+name: Windows build candidate
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Craft and slicer regression checks
+        run: |
+          node tests/craft-outline.mjs
+          node tools/test-craft-integration.mjs
+          node tools/test-attached-nets.cjs
+          node tools/test-tekton-slicer.cjs
+      - run: npm run test:all
+      - run: npm run package:win
+      - run: npm run test:packaged
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $directory = "release/$version"
+          $files = Get-ChildItem $directory -File | Where-Object { $_.Name -match '^Tekton-.*\.(exe|zip)$' }
+          if ($files.Count -ne 2) { throw 'Expected one installer and one portable ZIP' }
+          $files | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() )  $($_.Name)" } | Set-Content "$directory/SHA256SUMS.txt" -Encoding ascii
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Tekton-Windows-x64
+          path: |
+            release/*/Tekton-*.exe
+            release/*/Tekton-*.zip
+            release/*/SHA256SUMS.txt
+          if-no-files-found: error

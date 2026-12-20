@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+const store = new Map();
+globalThis.localStorage = {getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+const m=await import('../src/renderer/ui/geordie.mjs');
+assert.equal(m.geordieEnabled(),false);
+assert.equal(m.geordieMessage('Saved'),'Saved');
+assert.equal(m.toggleGeordie(),true);
+assert.match(m.geordieMessage('Saved'),/Champion/);
+assert.match(m.geordieMessage('Exported to C:\\test.stl'),/C:\\test\.stl/);
+assert.match(m.geordieMessage('mesh invalid','error'),/mesh invalid/);
+const node={};assert.equal(m.geordieMessage(node),node);
+assert.equal((await import('../src/renderer/ui/geordie.mjs?reload')).geordieEnabled(),true);
+assert.equal(m.toggleGeordie(),false);
+assert.equal(m.geordieMessage('mesh invalid','error'),'mesh invalid');
+assert.equal(m.isGeordieShortcut({ctrlKey:true,shiftKey:true,key:'G'}),true);
+assert.equal(m.isGeordieShortcut({ctrlKey:true,altKey:true,key:'g'}),false);
+console.log('Geordie message, persistence and shortcut tests passed');

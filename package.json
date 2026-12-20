@@ -1,0 +1,53 @@
+{
+  "name": "tekton",
+  "productName": "Tekton",
+  "version": "1.79.0",
+  "description": "Offline desktop modelling, 3D printing and papercraft design",
+  "main": "electron/main.js",
+  "author": "Tekton contributors (based on DabbleCAD by DJMcNewgent)",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "vite build && node tools/run.js",
+    "app": "node tools/run.js",
+    "package": "npm run package:win",
+    "package:win": "npm run build && electron-builder --win --x64 --publish never",
+    "package:mac": "npm run build && electron-builder --mac --x64 --arm64 --publish never",
+    "package:linux": "npm run build && electron-builder --linux --x64 --publish never",
+    "package:android": "node tools/android.js",
+    "test": "vite build && node tools/run.js --smoke=tools/smoke3.js",
+    "test:mesh": "vite build && node tools/run.js --smoke=tools/smoke-mesh.js",
+    "test:laser": "vite build && node tools/run.js --smoke=tools/smoke-laser.js",
+    "test:cnc": "vite build && node tools/run.js --smoke=tools/smoke-cnc.js",
+    "test:regress": "vite build && node tools/run.js --smoke=tools/smoke-regress.js",
+    "test:depth": "vite build && node tools/run.js --smoke=tools/smoke-depth.js",
+    "test:save": "vite build && node tools/run.js --smoke=tools/smoke-save.js",
+    "test:touch": "vite build && node tools/run.js --smoke=tools/smoke-touch.js",
+    "test:v2": "vite build && node tools/run.js --smoke=tools/smoke-v2.js",
+    "test:vcnc": "vite build && node tools/run.js --smoke=tools/smoke-vcnc.js",
+    "test:all": "npm run build && node tools/test.js",
+    "test:packaged": "node tools/test.js --packaged"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@fontsource/roboto": "^5.3.0",
+    "clipper-lib": "^6.4.2",
+    "electron": "^45.3.2",
+    "electron-builder": "26.18.0",
+    "manifold-3d": "^3.5.5",
+    "onnxruntime-web": "^1.31.1",
+    "opentype.js": "^2.0.0",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.187.0",
+    "three-bvh-csg": "^0.0.18",
+    "three-mesh-bvh": "^0.9.18",
+    "vite": "^8.3.8"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "private": true
+}
