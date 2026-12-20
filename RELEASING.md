@@ -1,5 +1,7 @@
 # Release procedure
 
+> Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
+
 Windows x64 is the initial release target. Publish nothing before a fresh local or CI build passes, the original licence and notices are checked against upstream, and the maintainer has approved public distribution.
 
 ## Clean installation and build

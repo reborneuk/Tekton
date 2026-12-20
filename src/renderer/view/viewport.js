@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // 3D viewport: renderer, cameras, navigation, workplane and lighting. World space is Z-up, millimetres.
 import * as THREE from 'three';
 import { getGeometry, expandBox } from '../core/geometry.js';

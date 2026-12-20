@@ -1,4 +1,5 @@
 {
+  "_tektonModificationNotice": "Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.",
   "name": "tekton",
   "productName": "Tekton",
   "version": "1.79.0",

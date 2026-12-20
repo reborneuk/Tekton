@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // On-canvas manipulators: resize / lift / rotate handles, dimension labels,
 // align + mirror controls, the ruler and sticky notes. Drawn as DOM over the canvas.
 import * as THREE from 'three';

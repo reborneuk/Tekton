@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 import { filletProfile } from './fillet-shape.mjs';
 import { intersectedLineOutline } from './intersected-line.mjs';
 import { loftMesh, defaultLoft } from './multi-loft.mjs';

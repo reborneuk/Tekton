@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // Parametric generators: functional parts built directly with the solid kernel, so every
 // result is a closed, printable mesh. Dimensions are real millimetres at scale 1.
 import * as THREE from 'three';

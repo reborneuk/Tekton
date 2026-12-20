@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // Mesh tools check, run inside the app:  node tools/run.js --smoke=tools/smoke-mesh.js
 const app = window.dabble, ed = app.editor, vp = app.viewport;
 const lib = window.dabbleLib, O = lib.meshops, A = lib.meshanalysis;

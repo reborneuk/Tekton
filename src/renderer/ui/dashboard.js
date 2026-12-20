@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // Design library: thumbnails of every saved design, like a home screen.
 import { h, clear, button, icon, popupMenu, confirmDialog } from './dom.js';
 import { platform, isDesktop } from '../platform.js';

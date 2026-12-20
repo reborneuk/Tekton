@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // Version history: earlier copies of a design, kept as it is saved, that can be brought back.
 import { h, clear, modal, button, toast, confirmDialog, promptDialog } from './dom.js';
 import { platform, isDesktop, isAndroid } from '../platform.js';

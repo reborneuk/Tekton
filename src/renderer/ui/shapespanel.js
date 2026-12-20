@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 import { platform } from '../platform.js';
 import { multiLoftDialog } from './multi-loft-panel.js';
 import { ordered, reorder } from './shape-order.mjs';

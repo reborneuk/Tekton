@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // Mesh tools: clean-up, remeshing, cutting, solidifying and pattern operations on triangle meshes.
 // Everything here works on a welded mesh M = { v, t, c, g }:
 //   v  Float32Array  vertex positions (xyz)

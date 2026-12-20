@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // Document model: a tree of shape / group nodes, each carrying an affine matrix.
 // Top level node matrices are world matrices; child matrices are relative to the group.
 import * as THREE from 'three';

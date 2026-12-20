@@ -1,5 +1,7 @@
 # Contributing to Tekton
 
+> Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
+
 Thanks for helping make this a useful workspace for tinkerers. Bug fixes,
 documentation, accessibility improvements, and practical feature ideas are welcome.
 Keep discussion constructive and respectful.

@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 import { PlaneCutPanel } from './plane-cut-panel.js';
 // Mesh tools panel: repair, remesh, cut, hollow and pattern commands, the sculpt and
 // face-selection mode, print analysis, and surface looks.

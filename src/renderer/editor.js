@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 import { discardAdjustmentsAfterEdit } from './core/adjustable-parts.mjs';
 import { intelligentAxis, intelligentConform } from './core/conform-intelligent.mjs';
 import {selectPlate,createPlate} from './core/plate.js';

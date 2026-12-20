@@ -1,5 +1,7 @@
 # Tekton
 
+> Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
+
 **Local 3D modelling, 3D printing and papercraft design.**
 
 Tekton is a shape-based CAD application for makers who want to create practical models without an online account or a complicated parametric CAD workflow. It is an independently modified fork of [DabbleCAD 2.4.3](https://github.com/DJMcNewgent/DabbleCAD), created by DJMcNewgent.
@@ -42,6 +44,6 @@ Laser and CNC workflows are inherited from DabbleCAD; inspect every toolpath and
 
 Tekton is based on DabbleCAD 2.4.3 (upstream commit `8b362b865327783e2fa563308a3e085bcab24963`) by DJMcNewgent. The original project provides the foundation of the modeller and inherited workspaces. Tekton is independently maintained and is not represented as an official or endorsed DabbleCAD release.
 
-Distributed under the Apache License, Version 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [TEKTON-CHANGES.md](TEKTON-CHANGES.md) for attribution and modifications. Third-party dependencies retain their respective licences.
+Distributed under the Apache License, Version 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [TEKTON-CHANGES.md](TEKTON-CHANGES.md) for attribution and modifications. The [upstream modification record](MODIFIED-FILES.md) lists the changed inherited files. Third-party dependencies retain their respective licences.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).

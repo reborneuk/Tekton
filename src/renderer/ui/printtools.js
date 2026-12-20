@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // Dialogs for the make-ready tools: lay flat, split with pegs, bend / twist / taper, wrap round
 // a cylinder, sweep along an outline, arrange on the bed and the turntable animation.
 import * as THREE from 'three';

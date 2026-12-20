@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // Run the existing suites offline against development Electron or a packaged app.
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');

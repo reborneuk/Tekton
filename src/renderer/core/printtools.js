@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // Tools for getting a design ready to make: lay a face flat, split a big part into pieces
 // that plug together, bend / twist / taper, wrap a flat shape round a cylinder, run a bar
 // along a drawn outline, and pack the parts onto the printer bed.

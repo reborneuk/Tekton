@@ -1,3 +1,4 @@
+// Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 // Modified for Tekton v1.79: branding and upstream update notice.
 // Dialogs: settings, grid, export, shortcuts, statistics, pattern, notes.
 import { h, modal, button, toast, clear } from './dom.js';

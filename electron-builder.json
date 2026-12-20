@@ -18,7 +18,8 @@
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_NOTICES.md",
-    "TEKTON-CHANGES.md"
+    "TEKTON-CHANGES.md",
+    "MODIFIED-FILES.md"
   ],
   "asar": true,
   "extraResources": [
