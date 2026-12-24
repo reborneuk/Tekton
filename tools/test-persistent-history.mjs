@@ -6,10 +6,12 @@ import {History,MAX_HISTORY_CHANGES} from '../src/renderer/core/history.mjs';
 const base=new URL('../src/renderer/core/',import.meta.url);
 const docSrc=fs.readFileSync(new URL('doc.js',base),'utf8').replace("import * as THREE from 'three';","const THREE={};")
   .replaceAll("'./group-names.mjs'",JSON.stringify(new URL('group-names.mjs',base).href))
-  .replaceAll("'./history.mjs'",JSON.stringify(new URL('history.mjs',base).href));
+  .replaceAll("'./history.mjs'",JSON.stringify(new URL('history.mjs',base).href))
+  .replaceAll("'./reference-images.mjs'",JSON.stringify(new URL('reference-images.mjs',base).href));
 const docModule='data:text/javascript;base64,'+Buffer.from(docSrc).toString('base64');
 const {newDoc,makeShape,makeGroup,cloneNode,serializeDoc,deserializeDoc}=await import(docModule);
-const transferSrc=fs.readFileSync(new URL('project-transfer.js',base),'utf8').replace("'./doc.js'",JSON.stringify(docModule));
+const transferSrc=fs.readFileSync(new URL('project-transfer.js',base),'utf8').replace("'./doc.js'",JSON.stringify(docModule))
+  .replaceAll("'./reference-images.mjs'",JSON.stringify(new URL('reference-images.mjs',base).href));
 const {appendTransferred}=await import('data:text/javascript;base64,'+Buffer.from(transferSrc).toString('base64'));
 const snapshot=doc=>({nodes:doc.nodes.map(n=>cloneNode(n)),notes:doc.notes.map(n=>({...n,pos:[...n.pos]})),selection:doc.nodes.map(n=>n.id)});
 const apply=(doc,state)=>{doc.nodes=state.nodes.map(n=>cloneNode(n));doc.notes=state.notes.map(n=>({...n,pos:[...n.pos]}));};

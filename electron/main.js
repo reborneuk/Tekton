@@ -3,6 +3,7 @@
 // DabbleCAD - Electron main process
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme, net } = require('electron');
 const { detectSlicer, launchSlicer } = require('./slicer.cjs');
+const {irisColours,irisScript,launchIris}=require('./iris.cjs');
 const netSocket = require('node:net');
 const { registerModels } = require('./models');
 const path = require('node:path');
@@ -471,6 +472,22 @@ ipcMain.handle('slicer:open', async (_e, opts = {}) => {
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
   }
+});
+// Iris uses its own saved settings and the standard Python launcher.
+ipcMain.handle('iris:spools',()=>{
+  try{return {ok:true,...irisColours(settings.irisFolder)};}catch(err){return {ok:false,error:err.message};}
+});
+ipcMain.handle('iris:send',async(_e,opts={})=>{
+  try{
+    const script=irisScript(settings.irisFolder),root=path.join(app.getPath('temp'),'Tekton');
+    fs.mkdirSync(root,{recursive:true});
+    const name=String(opts.name||'design.3mf').replace(/[^\w .-]/g,'_');
+    if(!/\.3mf$/i.test(name))throw Error('Iris transfer requires a coloured 3MF.');
+    const file=path.join(fs.mkdtempSync(path.join(root,'iris-')),name);
+    fs.writeFileSync(file,Buffer.from(opts.data));
+    await launchIris(script,file);
+    return {ok:true,path:file,app:path.basename(script)};
+  }catch(err){return {ok:false,error:err.message};}
 });
 ipcMain.handle('dialog:pick-app', async () => {
   const res = await dialog.showOpenDialog(win, {

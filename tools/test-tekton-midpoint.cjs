@@ -4,7 +4,7 @@ class V {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z})}}
 const b={min:new V(0,0,0),max:new V(75,52,25),clone(){return this},getCenter:()=>new V(37.5,26,12.5),getSize:()=>new V(75,52,25)};
 const g=vm.runInNewContext('({'+src.slice(src.indexOf('  _scaleDrag('),src.indexOf('  _thicknessDrag('))+'})',{THREE:{Vector3:V},MIN_SIZE:.01,S:(...s)=>s,about:(p,s)=>({p,s})});
 let result, label, move,end;
-Object.assign(g,{box:b,editor:{movableNodes:()=>[1],startMatrices:()=>[],snap:0,snapValue:v=>v,planePoint:e=>e.p,applyLocal:(n,s,r)=>result=r},_drag:(e,k,m,f)=>{move=m;end=f},_editLabel:(...a)=>label=a});
+Object.assign(g,{box:b,editor:{movableNodes:()=>[1],scaleTargets:nodes=>({nodes,linked:false}),startMatrices:()=>[],snap:0,snapValue:v=>v,planePoint:e=>e.p,applyScale:(n,s,r)=>result=r},_drag:(e,k,m,f)=>{move=m;end=f},_editLabel:(...a)=>label=a});
 const handles=vm.runInNewContext('(function(){'+src.slice(src.indexOf('    for (const i of [0, 1]) {\n      const ex'),src.indexOf('    // seen from below the shape'))+'})',{ });
 const items=[]; const host={_handle:()=>({addEventListener:(k,f)=>items.at(-1).click=f}),_scaleDrag:g._scaleDrag.bind(g)};
 // Inject the local add helper used by _build.

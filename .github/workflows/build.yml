@@ -25,6 +25,21 @@ jobs:
           node tools/test-craft-integration.mjs
           node tools/test-attached-nets.cjs
           node tools/test-tekton-slicer.cjs
+      - name: Tekton 2.00 regression checks
+        run: |
+          node tools/test-release-config.cjs
+          node tools/test-persistent-history.mjs
+          node tools/test-tekton-pins.mjs
+          node tools/test-tekton-pin-assembly.mjs
+          node tools/test-tekton-linked-scaling.mjs
+          node tools/test-tekton-magnets.mjs
+          node tools/test-tekton-lasso-split.mjs
+          node tools/test-tekton-texture-repeat.mjs
+          node tools/test-tekton-iris.mjs
+          node tools/test-iris-palette.mjs
+          node tools/test-contact.mjs
+          node tools/test-contact-editor.mjs
+          node tools/test-reference-images.mjs
       - run: npm run test:all
       - run: npm run package:win
       - run: npm run test:packaged

@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {findTextureRepeat} from '../src/renderer/core/texture-repeat.js';
+const tested=[];
+const result=await findTextureRepeat(3.1,x=>{tested.push(x);return x>=4.2;});
+assert.equal(result.size,4.2);
+assert.ok(tested.includes(result.size));
+assert.ok(tested.length<=14);
+const down=await findTextureRepeat(6,x=>x>=2.3);
+assert.equal(down.size,2.3);
+const nonmonotonic=await findTextureRepeat(3.1,x=>x===5.2||x>=8.6);
+assert.ok(nonmonotonic.size===5.2||nonmonotonic.size>=8.6);
+const unavailable=await findTextureRepeat(.1,()=>false);
+assert.equal(unavailable.size,null);assert.ok(unavailable.trials<=14);
+let cancelled=false,calls=0;
+const stopped=await findTextureRepeat(3,()=>{calls++;return true;},{cancelled:()=>cancelled,onTrial:()=>{cancelled=true;}});
+assert.equal(stopped.cancelled,true);assert.equal(calls,0);
+console.log('Repeat search: checked recommendations, local refinement, non-monotonic validity, bounded failure and cancellation passed.');

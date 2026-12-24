@@ -342,7 +342,7 @@ export class MeshPanel {
     const nodes = this._nodes();
     if (!nodes || !(f > 0)) return;
     const b = this.ed.bounds(nodes);
-    this.ed.transformSelection(about(new THREE.Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, b.min.z), new THREE.Matrix4().makeScale(f, f, f)), nodes);
+    this.ed.scaleSelection(about(new THREE.Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, b.min.z), new THREE.Matrix4().makeScale(f, f, f)), nodes);
   }
 
   async offset() {

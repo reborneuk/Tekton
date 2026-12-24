@@ -7,6 +7,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js';
+import { readIris3MF } from './iris3mf.mjs';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -167,7 +168,7 @@ async function imageToNode(file) {
  * Parse files into nodes. Returns { nodes, messages }.
  * Each file: { name, data: ArrayBuffer }.
  */
-export async function importFiles(files, { fitTo = 200, gltfUnits = "fit" } = {}) {
+export async function importFiles(files, { fitTo = 200, gltfUnits = "fit", irisSpools } = {}) {
   const nodes = [];
   const messages = [];
   const preservePlacement = new Set();
@@ -212,7 +213,22 @@ export async function importFiles(files, { fitTo = 200, gltfUnits = "fit" } = {}
         if (!pg.index) throw new Error('No triangles found (point cloud?)');
         positions = flatten(new THREE.Mesh(pg));
       } else if (e === '3mf') {
-        positions = flatten(new ThreeMFLoader().parse(file.data));
+        const painted = readIris3MF(file.data, irisSpools);
+        if (painted) {
+          ({ positions, colors } = painted);
+          for (const warning of painted.warnings) messages.push(file.name + ': ' + warning);
+        } else {
+          const root = new ThreeMFLoader().parse(file.data);
+          let coloured = false;
+          root.traverse(o => {
+            if (!o.isMesh) return;
+            const materials = Array.isArray(o.material) ? o.material : [o.material];
+            if (o.geometry?.attributes.color || materials.some(m => m?.color && m.name !== THREE.Loader.DEFAULT_MATERIAL_NAME)) coloured = true;
+          });
+          const colourOutput = coloured ? {} : null;
+          positions = flatten(root, null, colourOutput);
+          colors = colourOutput?.colors || null;
+        }
       } else if (e === 'glb' || e === 'gltf') {
         const gltf = await new GLTFLoader().parseAsync(file.data, '');
         const colourOutput = {};
@@ -300,11 +316,23 @@ function writeOBJ(nodes, geos) {
   return out.join('\n') + '\n';
 }
 
-function write3MF(nodes, geos) {
+export function write3MF(nodes, geos, {iris=false}={}) {
   const hex = (node) => (node.color || '#cccccc').toUpperCase() + 'FF';
   const parts = [];
   const items = [];
-  const mats = nodes.map((n, i) => `<base name="${partName(n, i)}" displaycolor="${hex(n)}"/>`).join('');
+  const materials=nodes.map((n,i)=>({name:partName(n,i),hex:hex(n)}));
+  const byHex=new Map(materials.map((m,i)=>[m.hex,i]));
+  const colour=new THREE.Color();
+  const material=(g,k,i)=>{
+    const c=g.attributes.color;
+    if(!iris||!c||!ownColors(nodes[i]))return i;
+    // Iris edits flat face colours; continuous vertex gradients become
+    // a single averaged sRGB colour per triangle.
+    const avg=axis=>(c[axis](k)+c[axis](k+1)+c[axis](k+2))/3;
+    const h='#'+colour.setRGB(avg('getX'),avg('getY'),avg('getZ')).getHexString(THREE.SRGBColorSpace).toUpperCase()+'FF';
+    if(!byHex.has(h)){byHex.set(h,materials.length);materials.push({name:'Paint '+h.slice(0,7),hex:h});}
+    return byHex.get(h);
+  };
   geos.forEach((g, i) => {
     const plain = new THREE.BufferGeometry();
     plain.setAttribute('position', g.attributes.position.clone());
@@ -315,16 +343,84 @@ function write3MF(nodes, geos) {
     const tris = [];
     for (let k = 0; k < idx.count; k += 3) {
       const a = idx.getX(k), b = idx.getX(k + 1), c = idx.getX(k + 2);
-      if (a !== b && b !== c && a !== c) tris.push(`<triangle v1="${a}" v2="${b}" v3="${c}"/>`);
+      if (a !== b && b !== c && a !== c) tris.push(`<triangle v1="${a}" v2="${b}" v3="${c}"${iris?` pid="1" p1="${material(g,k,i)}"`:""}/>`);
     }
     const id = i + 2;
     parts.push(`<object id="${id}" name="${partName(nodes[i], i)}" type="model" pid="1" pindex="${i}"><mesh><vertices>${verts.join('')}</vertices><triangles>${tris.join('')}</triangles></mesh></object>`);
     items.push(`<item objectid="${id}"/>`);
   });
-  const model = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Application">DabbleCAD</metadata><resources><basematerials id="1">${mats}</basematerials>${parts.join('')}</resources><build>${items.join('')}</build></model>`;
+  const mats=materials.map(m=>`<base name="${m.name}" displaycolor="${m.hex}"/>`).join('');
+  const model = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Application">${iris?"Tekton Iris handoff":"DabbleCAD"}</metadata><resources><basematerials id="1">${mats}</basematerials>${parts.join('')}</resources><build>${items.join('')}</build></model>`;
   const types = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>';
   const rels = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>';
   return zipSync({ '[Content_Types].xml': strToU8(types), '_rels/.rels': strToU8(rels), '3D/3dmodel.model': strToU8(model) });
+}
+
+// Slicer Next uses Bambu-compatible object/part extruder metadata rather than
+// the standard 3MF display colours. Keep this separate from 3MF/Iris exports.
+export function writeSlicer3MF(nodes, geos, { spools, workplane } = {}) {
+  const colourOf = (value) => /^#[0-9a-f]{6}$/i.test(value || '') ? value.toUpperCase() : '#CCCCCC';
+  const colours = nodes.map(n => colourOf(n.color));
+  const unique = [...new Set(colours)];
+  const rack = Array.isArray(spools) && spools.length === 4
+    ? spools.map(s => /^#[0-9a-f]{6}$/i.test(s?.hex || '') ? colourOf(s.hex) : null) : [];
+  const filamentColours = [...rack];
+  const slots = new Map();
+  const used = new Set();
+  // Reserve exact Iris spool matches before allocating any other colours.
+  for (const colour of unique) {
+    const index = rack.indexOf(colour);
+    if (index >= 0) { slots.set(colour, index); used.add(index); }
+  }
+  for (const colour of unique) {
+    if (slots.has(colour)) continue;
+    let index = filamentColours.findIndex((c, i) => c === null && !used.has(i));
+    if (index < 0) index = filamentColours.findIndex((_, i) => !used.has(i));
+    if (index < 0) index = filamentColours.length;
+    filamentColours[index] = colour;
+    slots.set(colour, index); used.add(index);
+  }
+  const core = 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02';
+  const identity = '1 0 0 0 1 0 0 0 1 0 0 0';
+  const matrix = '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1';
+  const metadata = (key, value) => `<metadata key="${key}" value="${value}"/>`;
+  const parts = [], items = [], settings = [];
+  const f = v => +v.toFixed(5);
+  // Tekton's XY origin is the middle of its workplane; the slicer's is a corner.
+  // Translate the whole layout equally so relative positions and Z are preserved.
+  const plateX = (Number(workplane?.width) || 200) / 2;
+  const plateY = (Number(workplane?.length) || 200) / 2;
+  geos.forEach((g, i) => {
+    const plain = new THREE.BufferGeometry();
+    plain.setAttribute('position', g.attributes.position.clone());
+    const m = mergeVertices(plain, 1e-4);
+    m.computeBoundingBox();
+    const centre = m.boundingBox.getCenter(new THREE.Vector3());
+    const pos = m.attributes.position, idx = m.index;
+    const verts = [], tris = [];
+    for (let k = 0; k < pos.count; k++) verts.push(`<vertex x="${f(pos.getX(k) - centre.x)}" y="${f(pos.getY(k) - centre.y)}" z="${f(pos.getZ(k) - centre.z)}"/>`);
+    for (let k = 0; k < idx.count; k += 3) {
+      const a = idx.getX(k), b = idx.getX(k + 1), c = idx.getX(k + 2);
+      if (a !== b && b !== c && a !== c) tris.push(`<triangle v1="${a}" v2="${b}" v3="${c}"/>`);
+    }
+    const id = 2 * i + 2, wrapper = id + 1, name = partName(nodes[i], i);
+    const slot = slots.get(colours[i]);
+    parts.push(`<object id="${id}" name="${name}" type="model"><mesh><vertices>${verts.join('')}</vertices><triangles>${tris.join('')}</triangles></mesh></object>`);
+    parts.push(`<object id="${wrapper}" name="${name}" type="model"><components><component objectid="${id}" transform="${identity}"/></components></object>`);
+    items.push(`<item objectid="${wrapper}" transform="1 0 0 0 1 0 0 0 1 ${f(centre.x + plateX)} ${f(centre.y + plateY)} ${f(centre.z)}" printable="1"/>`);
+    settings.push(`<object id="${wrapper}">${metadata('name', name)}${metadata('extruder', slot + 1)}<part id="${id}" subtype="normal_part">${metadata('name', name)}${metadata('matrix', matrix)}</part></object>`);
+  });
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
+  const model = xml + `<model unit="millimeter" xml:lang="en-US" xmlns="${core}" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021"><metadata name="Application">BambuStudio-2.0.0.7</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources>${parts.join('')}</resources><build>${items.join('')}</build></model>`;
+  const types = xml + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>';
+  const rels = xml + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>';
+  return zipSync({
+    '[Content_Types].xml': strToU8(types), '_rels/.rels': strToU8(rels),
+    '3D/3dmodel.model': strToU8(model),
+    'Metadata/model_settings.config': strToU8(xml + '<config>' + settings.join('') + '</config>'),
+    // No project_settings.config, even a partial one: the slicer must retain
+    // its active printer, process and filament profiles (as with Iris).
+  });
 }
 
 function writeGLB(nodes, geos) {
@@ -400,7 +496,7 @@ function writeSVG(geos, height = 0.01) {
 }
 
 /** Build export data. Returns { data, extension, filterName } or throws. */
-export async function exportModel(editor, format, { selectedOnly = false, fuse = true } = {}) {
+export async function exportModel(editor, format, { selectedOnly = false, fuse = true, iris = false, slicer = false, spools } = {}) {
   const nodes = exportNodes(editor, selectedOnly);
   if (!nodes.length) throw new Error(selectedOnly ? 'Select at least one solid shape to export' : 'There is nothing to export yet');
   const geos = nodes.map((n) => bakedWorldGeometry(n, true));
@@ -411,7 +507,7 @@ export async function exportModel(editor, format, { selectedOnly = false, fuse =
       return { data: writeSTL(fused ? [fused] : geos), extension: 'stl', filterName: 'STL mesh', fused: !!fused };
     }
     case 'obj': return { data: writeOBJ(nodes, geos), extension: 'obj', filterName: 'Wavefront OBJ' };
-    case '3mf': return { data: write3MF(nodes, geos), extension: '3mf', filterName: '3MF model' };
+    case '3mf': return { data: slicer && !iris ? writeSlicer3MF(nodes, geos, { spools, workplane: editor.doc.workplane }) : write3MF(nodes, geos, {iris}), extension: '3mf', filterName: '3MF model' };
     case 'glb': return { data: await writeGLB(nodes, geos), extension: 'glb', filterName: 'glTF binary' };
     case 'svg': {
       const svg = writeSVG(geos);

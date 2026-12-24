@@ -25,8 +25,9 @@ export function describe(a,b) {
   } else if(keys.has('params')) label='Resize / shape edit';
   else if(keys.size===1&&keys.has('color')) label='Colour';
   else if(keys.size===1&&keys.has('name')) label='Rename';
-  if(!changes.length) label='Notes / other edit';
-  return {changes,label,names:changes.map(c=>{const n=c.next||c.old;return n.name||n.kind||n.type;}).join(', '),notes:!equal(a.notes,b.notes)};
+  const referenceChange=!equal(a.referenceImages||[],b.referenceImages||[]);
+  if(!changes.length) label=referenceChange?'Reference images':'Notes / other edit';
+  return {changes,label,names:changes.map(c=>{const n=c.next||c.old;return n.name||n.kind||n.type;}).join(', '),notes:!equal(a.notes,b.notes)||referenceChange};
 }
 export const MAX_HISTORY_CHANGES=100;
 export class History {

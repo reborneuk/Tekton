@@ -1,7 +1,8 @@
 import { cloneNode, History } from './doc.js';
+import { cloneReferences } from './reference-images.mjs';
 
 export function transferSnapshot(doc, selection = []) {
-  return { nodes: doc.nodes.map(n => cloneNode(n)), notes: (doc.notes || []).map(n => ({ ...n, pos: [...n.pos] })), selection: [...selection] };
+  return { nodes: doc.nodes.map(n => cloneNode(n)), notes: (doc.notes || []).map(n => ({ ...n, pos: [...n.pos] })), referenceImages: cloneReferences(doc.referenceImages), selection: [...selection] };
 }
 
 export function appendTransferred(stash, nodes) {

@@ -2,7 +2,7 @@
 
 > Modified by the Tekton project from DabbleCAD 2.4.3 (DJMcNewgent); Apache-2.0. Original attribution retained.
 
-**Local 3D modelling, 3D printing and papercraft design.**
+**Plane to Plate.** Local 3D modelling, 3D printing and papercraft design.
 
 Tekton is a shape-based CAD application for makers who want to create practical models without an online account or a complicated parametric CAD workflow. It is an independently modified fork of [DabbleCAD 2.4.3](https://github.com/DJMcNewgent/DabbleCAD), created by DJMcNewgent.
 
@@ -11,17 +11,23 @@ Tekton is a shape-based CAD application for makers who want to create practical 
 - Build models from primitives, holes, groups, sketches and lofts.
 - Position objects with distribution, point snapping, face alignment and local or world movement.
 - Bend shapes, selectively fillet edges, hollow solids and conform artwork to surfaces.
-- Split geometry, create silhouettes and work with editable shape scripts and history.
+- Split geometry with a plane or a hand-drawn lasso, fill enclosed outlines and create silhouettes.
+- Build multi-part assemblies with locating pins, matching sockets, transferable pin patterns, linked scaling and magnet recesses.
+- See contact and overlap feedback while positioning objects.
+- Import PNG or JPEG reference images, place them on a modelling plane, adjust opacity and calibrate using a known distance.
+- Add raised or recessed surface textures, with a repeat-size search to help find a usable pattern.
+- Work with editable shape scripts, persistent operation history and a rearrangeable, colour-coded Custom tools panel.
 - Design card and paper boxes, lids and decorative shapes in the integrated Craft workspace; lay out cutting and scoring lines and export SVG sheets.
 - Send suitable closed, straight-sided extruded 3D shapes to Craft as custom box outlines.
-- Export models for 3D printing and send them to a configured slicer.
+- Export multicolour 3MF models and send them to a configured slicer.
+- Exchange coloured models with Iris (a separate local application) and import its full colour palette and four spool assignments.
 - Use the inherited laser, CNC, visual CNC and depth-map workspaces.
 
 Editing is local. First-time dependency installation and optional depth-from-photo model downloads need an internet connection.
 
 ## Installation
 
-The initial release target is Windows x64. Once a tested release is published, the Releases page will contain a setup executable and a portable ZIP. Windows may show an unknown-publisher warning for unsigned builds; verify the download before running it. Do not disable antivirus or system security.
+Windows x64 is the supported release target. Download the setup executable or portable ZIP from [Releases](https://github.com/reborneuk/Tekton/releases) when a tested release is available. Windows may show an unknown-publisher warning for unsigned builds; verify the download before running it. Do not disable antivirus or system security.
 
 ### Run from source
 
@@ -36,7 +42,7 @@ See [RELEASING.md](RELEASING.md) for clean-build verification and packaging inst
 
 ## Current status
 
-Version 1.79 is the first public-release candidate. Keep backups of important models. Complex imported meshes, selective fillets, conforming and some Craft outlines can require manual checking. Craft is not a general-purpose 3D mesh-unfolding engine. Inspect exported geometry and cut/score layouts before using them.
+Version 2.00 (package version 2.0.0) is the next major release candidate. Keep the prior version available until the candidate passes Windows desktop and packaged-app checks. Keep backups of important models. Complex imported meshes, selective fillets, conforming and some Craft outlines can require manual checking. Craft is not a general-purpose 3D mesh-unfolding engine. Contact detection can report approximate or unverified results for complex geometry; it is not a structural or printer-clearance guarantee. Iris is optional and its palette and spool assignments must be configured separately. Always verify filament mapping and printer settings in your slicer. Inspect exported geometry and cut/score layouts before using them.
 
 Laser and CNC workflows are inherited from DabbleCAD; inspect every toolpath and follow the manufacturer's safety procedures. Software is not a substitute for physical safety equipment.
 

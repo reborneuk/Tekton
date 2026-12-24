@@ -32,6 +32,7 @@ export const clear = (el) => { while (el.firstChild) el.removeChild(el.firstChil
 
 // Stroke icons (24x24). Kept inline so the app has no external assets.
 const P = {
+  referenceImage: 'M3 3h18v18H3z M7 8a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0 M3 17l5-5 4 4 4-6 5 7',
   fillet: "M3 20V9Q3 3 9 3H21M8 20V10Q8 8 10 8H21",
   bend: "M3 18Q12 1 21 18M3 18v3M21 18v3",
   bendX: "M3 16Q12 3 21 16M3 20h18",
@@ -58,6 +59,10 @@ const P = {
   faceAlignMin: 'M4 3v18M4 8h12v8H4z',
   faceAlignCentre: 'M12 3v18M6 8h12v8H6z',
   faceAlignMax: 'M20 3v18M8 8h12v8H8z',
+  magnet: 'M5 4h5v8a2 2 0 0 0 4 0V4h5v8a7 7 0 0 1-14 0zM5 8h5M14 8h5',
+  linkedScale: 'M3 4h7v7H3zM14 13h7v7h-7zM9 15l6-6M12 5h7v7M5 12v7h7',
+  pinTransfer: 'M2 4h8v4H8l-1 4H5L4 8H2zM14 20h8v-4h-2l-1-4h-2l-1 4h-2zM11 5h7l-2-2m2 2-2 2M13 19H6l2-2m-2 2 2 2',
+  pins: 'M3 3h18v6H15l-1 5h-4L9 9H3zM3 21h18v-5H15l-1-3h-4l-1 3H3z',
   snapPoint: 'M12 3v5M12 16v5M3 12h5M16 12h5M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   snaptop: 'M5 5h14v14H5zM12 3v4M10 5h4',
   snapcentre: 'M5 5h14v14H5zM12 10v4M10 12h4',
@@ -130,6 +135,7 @@ const P = {
   cncChamfer: 'M4 20V11l7-7h9M4 11h7V4',
   cncTexture: 'M3 8c3-3.500 6 3.500 9 0s6 3.500 9 0M3 15c3-3.500 6 3.500 9 0s6 3.500 9 0',
   plate: 'M3 8l9-5 9 5-9 5zM3 8v5l9 5 9-5V8M12 13v5',
+  fill: 'M3 5h18v14H3zM7 9h10v6H7zM7 12h10M10 9v6M14 9v6',
   rim: 'M3 5h18v14H3zM7 9h10v6H7z',
   multiLoft: 'M3 5l4-2 4 2-4 2zM2 12l5-3 8 3-8 3zM5 20l7-4 9 4-9 3zM3 5L2 12l3 8M11 5l4 7 6 8M7 7v8l5 8',
   silhouette: 'M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5',

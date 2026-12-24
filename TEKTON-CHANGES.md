@@ -211,3 +211,14 @@ Script-only Mirror, Fillet and Rim; parser and selector tests passed, live kerne
 ## v1.79
 - Send eligible closed prismatic 3D shapes to Craft to create a custom box outline.
 - Publication preparation: package metadata, desktop About details, release configuration and test paths.
+
+
+## v1.80–v2.00
+
+- Assembly subsystem: locating pins, matched sockets, face-to-face transfer, matching-part preview, interlock patterns, star-shaped pins, linked scaling and magnet recesses.
+- Fill and lasso splitting, with contour routing, smoothing and closure refinements.
+- Custom tool tile placement, reordering and colour coding.
+- Iris exchange, spool and full palette import, multicolour slicer exports, supported face-colour restoration.
+- Surface texture geometry and minimum verified repeat-size search.
+- Live contact/overlap indication; embedded non-printing reference image annotations, calibration and project history.
+- Release integration: reference annotations preserved in inactive project transfer snapshots, packaged Iris bridge, version and release regression checks.

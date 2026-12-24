@@ -10,6 +10,7 @@
     "dist/**/*",
     "electron/main.js",
     "electron/slicer.cjs",
+    "electron/iris.cjs",
     "electron/preload.js",
     "electron/updater.js",
     "electron/models.js",

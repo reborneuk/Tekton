@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('dabbleNative', {
   saveDialog: call('dialog:save'),
   reveal: call('shell:reveal'),
   openInSlicer: call('slicer:open'),
+  irisSpools: call('iris:spools'),
+  sendToIris: call('iris:send'),
   pickApp: call('dialog:pick-app'),
   pickFolder: call('dialog:pick-folder'),
   downloadsInfo: call('downloads:info'),

@@ -532,7 +532,8 @@ export class Gizmo {
     const nodes = ed.movableNodes();
     if (!nodes.length || !this.box) return;
     if (which.z != null && e.ctrlKey) { this._thicknessDrag(e, nodes, which.z); return; }
-    const start = ed.startMatrices(nodes);
+    const targets=ed.scaleTargets(nodes);if(!targets)return;
+    const start = ed.startMatrices(targets.nodes);
     const b0 = this.box.clone();
     const c0 = b0.getCenter(new THREE.Vector3());
     const size0 = b0.getSize(new THREE.Vector3());
@@ -559,7 +560,8 @@ export class Gizmo {
           sy = l / size0.y;
         }
       }
-      if (ev.shiftKey) {
+      const uniform=ev.shiftKey||targets.linked;
+      if (uniform) {
         const cands = [sx, sy, sz].filter((s) => s !== 1);
         const s = cands.length ? cands.reduce((a, v) => (Math.abs(v - 1) > Math.abs(a - 1) ? v : a)) : 1;
         sx = sy = sz = s;
@@ -567,10 +569,10 @@ export class Gizmo {
       const pivot = new THREE.Vector3(
         alt ? c0.x : which.x === 1 ? b0.min.x : which.x === 0 ? b0.max.x : c0.x,
         alt ? c0.y : which.y === 1 ? b0.min.y : which.y === 0 ? b0.max.y : c0.y,
-        alt && (which.z != null || (centred && ev.shiftKey)) ? c0.z : which.z === 0 ? b0.max.z : b0.min.z);
-      if (which.x == null && !alt) pivot.x = ev.shiftKey ? c0.x : pivot.x;
-      if (which.y == null && !alt) pivot.y = ev.shiftKey ? c0.y : pivot.y;
-      ed.applyLocal(nodes, start, about(pivot, S(sx, sy, sz)));
+        alt && (which.z != null || (centred && uniform)) ? c0.z : which.z === 0 ? b0.max.z : b0.min.z);
+      if (which.x == null && !alt) pivot.x = uniform ? c0.x : pivot.x;
+      if (which.y == null && !alt) pivot.y = uniform ? c0.y : pivot.y;
+      ed.applyScale(targets, start, about(pivot, S(sx, sy, sz)));
     }, (ev, moved) => {
       if (centred && !moved && ev.type === 'pointerup') {
         const axis = which.x != null ? 'x' : 'y';

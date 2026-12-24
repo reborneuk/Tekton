@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const {irisColours,irisSpools}=require('../electron/iris.cjs');
+const folder=fs.mkdtempSync(path.join(os.tmpdir(),'iris-palette-'));
+const red={name:'Red',hex:'#FF0011'},blue={name:'Blue',hex:'#0000FF'},spare={name:'Spare',hex:'#ABCDEF'};
+try {
+  fs.writeFileSync(path.join(folder,'Iris_settings.json'),JSON.stringify({library:[red,blue,{...spare,hex:'#abcdef'},null,{hex:'not-a-colour'},red],slots:[1,null,0,1]}));
+  assert.deepEqual(irisColours(folder),{spools:[blue,null,red,blue],library:[red,blue,spare,red]});
+  assert.deepEqual(irisSpools(folder),[blue,null,red,blue]);
+  fs.writeFileSync(path.join(folder,'Iris_spools.json'),JSON.stringify({library:[spare,red],slots:[null,0,1,null]}));
+  assert.deepEqual(irisColours(folder),{spools:[null,spare,red,null],library:[spare,red]});
+}finally{fs.rmSync(folder,{recursive:true,force:true});}
+// Exercise the actual popup method with lightweight DOM equivalents.
+const text=fs.readFileSync(new URL('../src/renderer/ui/inspector.js',import.meta.url),'utf8');
+const method=text.slice(text.indexOf('  _colorPopup(anchor) {'),text.lastIndexOf('\n}'));
+let body={children:[],append(x){this.children.push(x)}};
+const h=(tag,props,...children)=>({tag,...props,style:{...props?.style},children,events:{},offsetHeight:300,append(...c){this.children.push(...c)},addEventListener(name,fn){this.events[name]=fn},remove(){this.removed=true}});
+const document={body,querySelectorAll:()=>[],addEventListener(){},removeEventListener(){}};
+const PALETTE=['#111111','#222222'];
+const ui=new Function('h','document','window','PALETTE','setTimeout',`return ({${method}})`)(h,document,{innerHeight:600},PALETTE,fn=>fn());
+let chosen;
+const context={app:{settings:{irisPalette:[red,blue,spare],irisSpools:[blue,null,red,null]}},editor:{selectedNodes:()=>[{color:'#FFFFFF',type:'group'}],setColor(c){chosen=c}},host:{getBoundingClientRect:()=>({left:400,top:550})}};
+ui._colorPopup.call(context,{});
+const pop=body.children[0];
+const grids=pop.children.filter(c=>c.class==='color-grid');
+assert.equal(grids.length,3);
+assert.equal(grids[0].children.length,2);
+assert.equal(grids[1].children.length,3);
+assert.equal(grids[2].children.length,4);
+assert.equal(grids[2].children[1].disabled,true);
+assert.equal(pop.style.top,'292px');
+grids[1].children[2].events.click();
+assert.equal(chosen,spare.hex);assert.ok(pop.removed);
+context.app.settings={irisSpools:[blue,null,red,null]};body.children=[];
+ui._colorPopup.call(context,{});
+assert.equal(body.children[0].children.filter(c=>c.class==='color-grid').length,2);
+// Existing import action persists both sets of data.
+const app=fs.readFileSync(new URL('../src/renderer/app.js',import.meta.url),'utf8');
+const start=app.indexOf('  async importIrisSpools(){'),end=app.indexOf('  async sendToIris(){',start);
+let saved;
+const platform={irisSpools:async()=>({ok:true,spools:[blue,null,red,null],library:[red,blue,spare]}),setSettings:async(p)=>{saved=p}};
+const action=new Function('platform','toast',`return ({${app.slice(start,end)}})`)(platform,()=>{});
+const ctrl={settings:{irisFolder:'test'}};
+await action.importIrisSpools.call(ctrl);
+assert.deepEqual(saved,{irisSpools:[blue,null,red,null],irisPalette:[red,blue,spare]});
+assert.deepEqual(ctrl.settings.irisPalette,[red,blue,spare]);
+console.log('PASS: full library, original slot order, live snapshot precedence, invalid colours skipped, palette clicks, old settings compatibility and import persistence.');

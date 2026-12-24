@@ -99,11 +99,12 @@ export async function settingsDialog(app) {
       row('Slicer', s.slicerPath ? s.slicerPath : 'Not set: "Open in slicer" uses whatever app opens 3MF files on this computer.', h('div', { class: 'set-btns' },
         button({ label: 'Choose…', cls: 'btn-outline', onClick: async () => { const p = await platform.pickApp(); if (p) { app.patchSettings({ slicerPath: p }); toast('Slicer set'); m.close(); settingsDialog(app); } } }),
         s.slicerPath ? button({ label: 'Clear', cls: 'btn-ghost', onClick: () => { app.patchSettings({ slicerPath: '' }); m.close(); settingsDialog(app); } }) : null)),
+      row('Iris folder',s.irisFolder||'Choose the Iris installation folder.',button({label:'Choose…',cls:'btn-outline',onClick:async()=>{if(await app.chooseIrisFolder()){m.close();settingsDialog(app);}}})),
       row('Send to slicer as STL', 'Off sends 3MF, which keeps colours and separate parts.', toggle(s.slicerFormat === 'stl', (v) => app.patchSettings({ slicerFormat: v ? 'stl' : '3mf' })))) : null,
     isDesktop ? h('div', { class: 'set-group' }, h('h4', {}, 'Updates'),
       row('Upstream updates disabled', 'Tekton updates are managed separately from DabbleCAD.')) : null,
     h('div', { class: 'set-group' }, h('h4', {}, 'About'),
-      row(`Tekton v1.79`, 'Based on DabbleCAD 2.4.3 by DJMcNewgent · Apache License 2.0.', button({ label: 'About', icon: 'info', cls: 'btn-outline', onClick: () => aboutDialog(app) }))));
+      row(`Tekton v2.00`, 'Based on DabbleCAD 2.4.3 by DJMcNewgent · Apache License 2.0.', button({ label: 'About', icon: 'info', cls: 'btn-outline', onClick: () => aboutDialog(app) }))));
   void pendingRestart;
 }
 
@@ -532,7 +533,7 @@ export function aboutDialog(app) {
   const m = modal({ title: 'About Tekton', width: 480 });
   const link = h('a', { href: 'https://github.com/DJMcNewgent', target: '_blank', rel: 'noreferrer', class: 'about-link' }, 'github.com/DJMcNewgent');
   m.body.append(
-    h('div', { class: 'about-head' }, app.logoMark(), h('div', {}, h('div', { class: 'about-name' }, 'Tekton v1.79'), h('div', { class: 'insp-note' }, `Version ${app.settings.version || '1.79.0'}`))),
+    h('div', { class: 'about-head' }, app.logoMark(), h('div', {}, h('div', { class: 'about-name' }, 'Tekton v2.00'), h('div', { class: 'insp-note' }, `Version ${app.settings.version || '2.0.0'}`))),
     h('p', { class: 'modal-text' }, 'A modified fork of DabbleCAD 2.4.3. A desktop app for 3D design and laser work: build with shapes, holes and groups, then export for printing or send jobs to a laser.'),
     h('div', { class: 'stat-grid' },
       h('span', {}, 'Original DabbleCAD author'), h('span', {}, 'DJMcNewgent'),

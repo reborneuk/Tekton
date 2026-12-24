@@ -7,6 +7,7 @@ import { HistoryPanel } from './ui/history-panel.js';
 import { multiLoftDialog } from './ui/multi-loft-panel.js';
 import { appendTransferred } from './core/project-transfer.js';
 import {RimPanel} from './ui/rim-panel.js';
+import {FillPanel} from './ui/fill-panel.js';
 import { SilhouettePanel } from './ui/silhouette-panel.js';
 import { ConformPanel } from './ui/conform-panel.js';
 // Modified for Tekton v1.73: isolated Craft workspace.
@@ -15,15 +16,19 @@ import * as THREE from 'three';
 import { FaceAlignPanel } from './ui/face-align-panel.js';
 import { FilletPanel } from './ui/fillet-panel.js';
 import { initSolid } from './core/solid.js';
-import { h, clear, button, icon, toast, popupMenu, promptDialog, confirmDialog, effectiveTheme } from './ui/dom.js';
+import { h, clear, button, icon, toast, popupMenu, promptDialog, confirmDialog, effectiveTheme, modal } from './ui/dom.js';
 import { platform, isDesktop } from './platform.js';
 import { Viewport, HOME_VIEW } from './view/viewport.js';
+import { ContactIndicator } from './view/contact-indicator.js';
+import { ReferenceImages } from './view/reference-images.js';
 import { ViewCube } from './view/viewcube.js';
 import { Gizmo, formatLength } from './view/gizmo.js';
 import { buildVoxels, disposeVoxels } from './view/voxels.js';
 import { Editor } from './editor.js';
 import { Inspector } from './ui/inspector.js';
 import { ShapesPanel } from './ui/shapespanel.js';
+import { TexturePanel } from './ui/texture-panel.js';
+import { CustomPanel } from './ui/custom-panel.js';
 import { MeshPanel, formDialog } from './ui/meshpanel.js';
 import { MeshMode } from './view/sculpt.js';
 import { Dashboard } from './ui/dashboard.js';
@@ -164,6 +169,13 @@ export class App {
       tb('undo', 'undo', 'Undo (Ctrl+Z)', () => this.editor.undo()),
       tb('redo', 'redo', 'Redo (Ctrl+Y)', () => this.editor.redo()),
       tb('operationHistory', 'history', 'Operation history', () => (this.operationHistory ||= new HistoryPanel(this)).toggle()),
+      tb('linkedScale', 'linkedScale', 'Linked scaling: resize pin-linked assemblies proportionally', () => {
+        if(this.editor.disabled||this.editor.busy||this.gizmo.dragging)return;
+        this.editor.history.endMovement();this.patchSettings({linkedScaling:!this.settings.linkedScaling});this._updateLinkedScale();
+      }),
+      tb('contactDetection', 'intersect', 'Contact detection: show touching and overlapping objects', () => {
+        this.patchSettings({contactDetection:this.settings.contactDetection===false});
+      }),
       this.axisButtons = h('div', { class: 'axis-mode-buttons', style: 'display:flex;gap:2px' }, ...['world','local','intelligent'].map(mode => button({label:mode[0].toUpperCase()+mode.slice(1), title:'Movement axes: '+mode, onClick:()=>{this.editor.history.endMovement();this.patchSettings({movementAxes:mode});this._updateAxisButtons();this.gizmo.refresh();}}))),
       h('span', { class: 'spacer' }),
       tb('section', 'section', 'Section view: cut the design open to look inside (X)', () => this.section.toggle()),
@@ -203,6 +215,7 @@ export class App {
     this.editor = new Editor(this.viewport, this.settings);
     this.gizmo = new Gizmo(this.editor, this.viewport);
     this._updateAxisButtons();
+    this._updateLinkedScale();
     this.viewcube = new ViewCube(this.viewport);
 
     // view navigation column
@@ -233,6 +246,8 @@ export class App {
     this.voxelBar = h('div', { class: 'voxel-bar' }, h('span', {}, 'Detail'), this.voxelDetail, this.voxelInfo,
       button({ label: 'Back to 3D design', cls: 'btn-primary', onClick: () => this.setViewMode('design') }));
     this.viewEl.append(this.inspectorEl, this.banner, this.status, this.gridbar, this.voxelBar, h('div', { class: 'busy-pill' }, geordieMessage('Working…')));
+    this.contactIndicator = new ContactIndicator(this);
+    this._updateContactButton();
 
     this.inspector = new Inspector(this.editor, this.inspectorEl, this);
     // the side panel has shape, mesh and custom tool tabs
@@ -240,20 +255,28 @@ export class App {
     this.sidePanes = { shapes: h('div', { class: 'side-pane' }), mesh: h('div', { class: 'side-pane mesh-pane' }), custom: h('div', { class: 'side-pane custom-pane' }) };
     const sideTab = (id, label, ic, tip) => { const b = button({ label, icon: ic, title: tip, size: 16, cls: 'side-tab', onClick: () => this.showSideTab(id) }); this.sideTabs[id] = b; return b; };
     this.side.append(h('div', { class: 'side-tabs', role: 'tablist', 'aria-label': 'Side panel' }, sideTab('shapes', 'Shapes', 'cube', 'Shape library'), sideTab('mesh', 'Mesh tools', 'mesh', 'Sculpt, repair, cut, hollow and analyse meshes'), sideTab('custom', 'Custom', 'tools', 'Specialist modelling tools')), this.sidePanes.shapes, this.sidePanes.mesh, this.sidePanes.custom);
-    this.customToolIds = ['plate', 'rim', 'silhouette', 'conform', 'faceAlign', 'snapPoint', 'fillet', 'bend', 'faceThickness'];
     const customButtons = [
+      tb('referenceImages', 'referenceImage', 'Import and calibrate non-printing reference images', () => this.referenceImages.togglePanel(), 'Reference Images'),
+      tb('texture', 'pattern', 'Add a raised or recessed printable surface texture', () => {if(this.editor.disabled||this.editor.busy||this.meshMode.active)return;if(this.section.on)this.section.set(false);if(this.meshPanel.sliceOn)this.meshPanel.setSlice(false);if(this.explode.on)this.explode.set(false);this.editor.beginTexture();}, 'Texture'),
+      tb('irisSpools', 'tools', 'Import the full Iris colour library and four current spools into the colour picker', () => this.importIrisSpools(), 'Iris Spools'),
+      tb('lassoSplit', 'cut', 'Draw a contour on a solid and split along a shared internal surface', () => {if(this.editor.disabled||this.editor.busy||this.meshMode.active)return;if(this.section.on)this.section.set(false);if(this.meshPanel.sliceOn)this.meshPanel.setSlice(false);if(this.explode.on)this.explode.set(false);this.editor.beginLassoSplit();}, 'Lasso Split'),
       tb('plate', 'plate', 'Extract a solid plate from a selected surface', () => this.editor.beginPlate(), 'Plate'),
       tb('rim', 'rim', 'Create a locating rim at a clicked inside or outside wall height', () => this.editor.beginRim(), 'Create Rim'),
+      tb('fill', 'fill', 'Create a separate solid insert or fill an outline completely', () => {if(this.editor.disabled||this.editor.busy||this.meshMode.active)return;if(this.section.on)this.section.set(false);if(this.meshPanel.sliceOn)this.meshPanel.setSlice(false);if(this.explode.on)this.explode.set(false);this.editor.beginFill();}, 'Fill'),
       tb('silhouette', 'silhouette', 'Create a 2 mm backing from flat artwork', () => this.editor.silhouette(), 'Silhouette'),
       tb('conform', 'mesh', 'Conform artwork to a surface', () => this.editor.beginConform(), 'Conform to Surface'),
       tb('faceAlign', 'faceAlignCentre', 'Align selected object to a face', () => this.editor.beginFaceAlign(), 'Align to Face'),
+      tb('pins', 'pins', 'Create, transfer, identify or preview locating pin assemblies', () => this.showPinsMenu(), 'Pins'),
       tb('snapPoint', 'snapPoint', 'Snap to point', () => this.editor.tool === 'snapPoint' ? this.editor.setTool('select') : this.editor.beginSnapPoint(), 'Snap to Point'),
       tb('fillet', 'fillet', 'Select edges for fillet', () => this.editor.beginFilletPick(), 'Fillet'),
       tb('bend', 'bend', 'Bend selected shape', () => deformDialog(this, 'bend'), 'Bend'),
       tb('faceThickness', 'ruler', 'Measure local material thickness perpendicular to a face', () => {if(this.editor.disabled||this.editor.busy||this.meshMode.active)return; if(this.section.on)this.section.set(false);if(this.meshPanel.sliceOn)this.meshPanel.setSlice(false);if(this.explode.on)this.explode.set(false);this.editor.beginFaceThickness();}, 'Face Thickness')
     ];
-    this.sidePanes.custom.append(h('div', { class: 'custom-body' }, h('div', { class: 'mesh-head' }, 'Custom modelling tools'), h('div', { class: 'custom-grid' }, ...customButtons)));
+    const customEntries=Object.entries(this.btn).filter(([,b])=>customButtons.includes(b)).map(([id,button])=>({id,button}));
+    this.customToolIds=customEntries.map(e=>e.id);
+    this.customPanel=new CustomPanel(this.sidePanes.custom,customEntries);
     this.meshMode = new MeshMode(this);
+    this.referenceImages = new ReferenceImages(this);
     this.shapes = new ShapesPanel(this.editor, this.sidePanes.shapes, this);
     this.meshPanel = new MeshPanel(this, this.sidePanes.mesh);
     this.showSideTab('shapes');
@@ -762,7 +785,7 @@ export class App {
     return true;
   }
 
-  _title() { document.title = `${this.editor.doc.name} – Tekton v1.79`; this._renderTabs(); }
+  _title() { document.title = `${this.editor.doc.name} – Tekton v2.00`; this._renderTabs(); }
   _setSaveState(text) {
     this.saveState.textContent = text;
     // with auto-save off, the tab of a design with unsaved changes carries a dot
@@ -870,7 +893,7 @@ export class App {
       if (!choice) return;
       gltfUnits = choice.units;
     }
-    const res = await ed._busy(() => importFiles(files, { fitTo: Math.max(ed.doc.workplane.width, ed.doc.workplane.length), gltfUnits }));
+    const res = await ed._busy(() => importFiles(files, { fitTo: Math.max(ed.doc.workplane.width, ed.doc.workplane.length), gltfUnits, irisSpools: this.settings.irisSpools }));
     const fonts = new Set();
     walk(res.nodes, (n) => { if (n.kind === 'text' && n.params.font) fonts.add(n.params.font); });
     for (const f of fonts) await ensureFont(f);
@@ -901,11 +924,38 @@ export class App {
     }
   }
 
+  async chooseIrisFolder(){
+    if(!isDesktop)return false;
+    const folder=await platform.pickFolder({title:'Choose your Iris folder (containing Iris_settings.json and Iris Python files)'});
+    if(!folder)return false;
+    const patch={irisFolder:folder};await platform.setSettings(patch);Object.assign(this.settings,patch);return true;
+  }
+  async importIrisSpools(){
+    try{
+      if(!this.settings.irisFolder&&!await this.chooseIrisFolder())return;
+      const res=await platform.irisSpools();
+      if(!res.ok)throw Error(res.error);
+      const patch={irisSpools:res.spools};
+      if(Array.isArray(res.library))patch.irisPalette=res.library;
+      await platform.setSettings(patch);Object.assign(this.settings,patch);
+      toast(Array.isArray(res.library)?`Iris palette imported (${res.library.length} colours) and spools refreshed`:'Iris spool colours imported');
+    }catch(err){toast('Iris Spools: '+err.message,'warn',6000);}
+  }
+  async sendToIris(){
+    try{
+      if(!this.settings.irisFolder&&!await this.chooseIrisFolder())return;
+      const out=await this.editor._busy(()=>exportModel(this.editor,'3mf',{selectedOnly:true,iris:true}));
+      const res=await platform.sendToIris({name:this._fileBase()+'.3mf',data:out.data});
+      if(!res.ok)throw Error(res.error);
+      toast('Sent coloured model to Iris');
+    }catch(err){toast('Send to Iris: '+err.message,'warn',6000);}
+  }
+
   /** Export to a temporary file and hand it to the user's slicer (or the default app for the file type). */
   async openInSlicer(selectedOnly = false, { requireSlicer = false } = {}) {
     try {
       const format = this.settings.slicerFormat === 'stl' ? 'stl' : '3mf';
-      const out = await this.editor._busy(() => exportModel(this.editor, format, { selectedOnly }));
+      const out = await this.editor._busy(() => exportModel(this.editor, format, { selectedOnly, slicer: true, spools: this.settings.irisSpools }));
       const res = await platform.openInSlicer({ name: `${this._fileBase()}.${out.extension}`, data: out.data, requireSlicer });
       if (res && res.ok) toast(res.app ? `Sent to ${res.app}` : `Opened ${out.extension.toUpperCase()} with your default app`);
       else toast('Could not open a slicer' + (res && res.error ? ': ' + res.error : '') + '. Choose your slicer in Settings.', 'warn', 6000);
@@ -1031,11 +1081,22 @@ export class App {
   }
 
   // ---------------------------------------------------------------- settings / theme / view
+  _updateLinkedScale(){
+    const b=this.btn.linkedScale,on=!!this.settings.linkedScaling;
+    b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));
+    b.title='Linked scaling '+(on?'ON':'OFF')+': resize pin-linked assemblies proportionally';
+  }
   _updateAxisButtons() {
     if(!this.axisButtons || !this.editor)return;
     const mode=this.settings.movementAxes || 'intelligent';
     const local=this.editor.movementAxes().local;
     [...this.axisButtons.children].forEach((b,i)=>{const active=['world','local','intelligent'][i]===mode;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));if(i===2)b.title='Intelligent: currently '+(local?'Local':'World');});
+  }
+  _updateContactButton(){
+    const b=this.btn.contactDetection,on=this.settings.contactDetection!==false;
+    b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));
+    b.title='Contact detection '+(on?'ON':'OFF')+' · touching within 0.01 mm';
+    this.contactIndicator?.schedule();
   }
   patchSettings(patch) {
     Object.assign(this.settings, patch);
@@ -1043,6 +1104,7 @@ export class App {
     if ('shadows' in patch) this.viewport.setShadows(patch.shadows);
     if ('edges' in patch) this.editor.refreshOutlines();
     if ('showDims' in patch) this.gizmo.refresh();
+    if ('contactDetection' in patch) this._updateContactButton();
     this.viewport.requestRender();
   }
 
@@ -1105,6 +1167,8 @@ export class App {
     if (mode === this.viewMode) return;
     if (this.meshMode.active) { this.meshMode.exit(true); this._updateBanner(); }
     this.viewMode = mode;
+    this.contactIndicator?.clear();
+    this.referenceImages?.syncVisibility();
     for (const b of this.modeSeg.children) b.classList.toggle('active', b.dataset.mode === mode);
     // "laser" below means either flat workspace (laser or CNC): both replace the 3D view
     const craft = mode === 'craft', script = mode === 'script', cnc = mode === 'cnc', vcnc = mode === 'vcnc', laser = mode === 'laser' || cnc || vcnc || script || craft, voxel = this._isVoxel();
@@ -1237,11 +1301,17 @@ export class App {
     set('meld', ed.canMeld());
     set('ungroup', ed.movableNodes().some((x) => x.type === 'group'));
     set('fillet', movable === 1 && n === 1); this.btn.fillet.classList.toggle('active', ed.tool === 'filletPick');
+    set('texture',movable===1&&n===1&&!ed.movableNodes()[0]?.hole&&!ed.editing);this.btn.texture.classList.toggle('active',ed.tool==='texture');
+    set('irisSpools',isDesktop&&!ed.busy);
+    set('referenceImages',!ed.disabled&&!ed.busy&&!ed.editing&&!this.meshMode.active&&ed.tool==='select');
+    set('lassoSplit', movable === 1 && n === 1 && !ed.movableNodes()[0]?.hole&&!ed.editing);this.btn.lassoSplit.classList.toggle('active',ed.tool==='lassoSplit');
     set('plate', movable === 1 && n === 1);
     set('rim', movable === 1 && n === 1);
+    set('fill', movable === 1 && n === 1 && !ed.movableNodes()[0]?.hole);this.btn.fill.classList.toggle('active',ed.tool==='fill');
     set('silhouette', movable === 1 && n === 1);
     set('conform', movable === 1 && n === 1); this.btn.conform.classList.toggle('active', ed.tool === 'conform');
     set('faceAlign', movable === 1 && n === 1); this.btn.faceAlign.classList.toggle('active', ed.tool === 'faceAlign');
+    set('pins', !ed.disabled&&!ed.editing);this.btn.pins.classList.toggle('active',['pins','pinTransfer','pinInspect'].includes(ed.tool));
     set('snapPoint', movable === 1 && n === 1);
     this.btn.snapPoint.classList.toggle('active', ed.tool === 'snapPoint');
     set('align', movable > 0); set('distribute', movable > 1); set('bend', movable === 1); set('mirror', movable > 0); set('drop', movable > 0); set('pattern', n > 0);
@@ -1268,15 +1338,22 @@ export class App {
       pick: ed.picking ? ed.picking.prompt + (ed.picking.count > 1 ? ` (${ed.picking.points.length} of ${ed.picking.count})` : '') : '',
     }[ed.tool];
     clear(this.banner);
+    this.banner.classList.toggle('lasso-banner',ed.tool==='lassoSplit');
+    this.banner.style.width=(ed.pins||ed.pinTransfer)?'min(720px, calc(100% - 28px))':'';
+    this.banner.style.flexWrap=(ed.pins||ed.pinTransfer)?'wrap':'';
     if (this.meshMode.active) {
       this.banner.append(h('span', {}, this.meshMode.sub === 'sculpt' ? 'Sculpting: drag on the shape. Shift smooths, Alt reverses the brush.' : 'Selecting faces: drag to select, Shift removes, double-click takes a whole piece.'),
         button({ label: 'Cancel', cls: 'btn-outline', onClick: () => this.exitMeshMode(false) }), button({ label: 'Done', cls: 'btn-primary', onClick: () => this.exitMeshMode(true) }));
       return;
     }
+    if(this.texturePanel&&this.texturePanel.p!==ed.textureTool){this.texturePanel.dispose();this.texturePanel=null;}
+    if(ed.tool==='texture'&&ed.textureTool){if(!this.texturePanel)this.texturePanel=new TexturePanel(this,ed.textureTool);else this.texturePanel.refresh();return;}
     if(this.platePanel && this.platePanel.p !== ed.platePick){this.platePanel.dispose();this.platePanel=null;}
     if(ed.tool==='plate' && ed.platePick){if(!this.platePanel)this.platePanel=new PlatePanel(this,ed.platePick);else this.platePanel.refresh();return;}
     if(this.rimPanel && this.rimPanel.p !== ed.rimPick){this.rimPanel.dispose();this.rimPanel=null;}
     if(ed.tool==='rim' && ed.rimPick){if(!this.rimPanel)this.rimPanel=new RimPanel(this,ed.rimPick);else this.rimPanel.refresh();return;}
+    if(this.fillPanel&&this.fillPanel.p!==ed.rimPick){this.fillPanel.dispose();this.fillPanel=null;}
+    if(ed.tool==='fill'&&ed.rimPick){if(!this.fillPanel)this.fillPanel=new FillPanel(this,ed.rimPick);else this.fillPanel.refresh();return;}
     if(this.silhouettePanel && this.silhouettePanel.p !== ed.silhouettePick){this.silhouettePanel.dispose();this.silhouettePanel=null;}
     if(ed.tool==='silhouette' && ed.silhouettePick){if(!this.silhouettePanel)this.silhouettePanel=new SilhouettePanel(this,ed.silhouettePick);return;}
     if(this.conformPanel && this.conformPanel.p !== ed.conform){this.conformPanel.dispose();this.conformPanel=null;}
@@ -1286,6 +1363,83 @@ export class App {
     if(ed.tool==='faceAlign' && ed.faceAlign){if(!this.faceAlignPanel)this.faceAlignPanel=new FaceAlignPanel(this,ed.faceAlign);else this.faceAlignPanel.refresh();return;}
     if (ed.tool === 'filletPick') {
       if(ed.filletPick){if(!this.filletPanel)this.filletPanel=new FilletPanel(this,ed.filletPick);else this.filletPanel.refresh();}return;
+    }
+    if(ed.tool==='lassoSplit'&&ed.lassoSplit){
+      const p=ed.lassoSplit;
+      if(!p.closedPath){
+        this.banner.append(h('span',{class:'lasso-banner-message'},'Click successive points. Right-drag to orbit; click the pink start point or Close & preview.'),
+          h('strong',{},p.anchors.length+' points'),
+          h('label',{},h('input',{type:'checkbox',checked:p.autoRotate,onchange:e=>{p.autoRotate=e.target.checked;ed.emit('tool');}}),' Auto rotate'));
+        if(p.autoRotate)this.banner.append(h('label',{},'Orbit sensitivity ',h('input',{type:'range',min:.25,max:2,step:.25,value:p.sensitivity,style:{width:'85px'},oninput:e=>{p.sensitivity=Number(e.target.value);}})));
+        const undo=button({label:'Undo point',onClick:()=>p.undoPoint()}),close=button({label:'Close & preview',cls:'btn-primary',onClick:()=>p.close()});
+        undo.disabled=!p.anchors.length;close.disabled=p.anchors.length<3;this.banner.append(undo,close);
+      }else{
+        this.banner.append(h('label',{},'Smoothing ',h('input',{type:'range',min:0,max:1,step:.05,value:p.smoothing,style:{width:'100px'},oninput:e=>{p.smoothing=Number(e.target.value);},onchange:()=>p.preview()})),
+          h('label',{},'Keep ',h('select',{onchange:e=>p.setKeep(e.target.value)},...[['both','Both'],['selected','Selected'],['remainder','Remainder']].map(([value,label])=>h('option',{value,selected:p.keep===value},label)))),
+          button({label:'Swap sides',onClick:()=>p.swap()}),
+          button({label:'Edit contour',onClick:()=>p.reopen()}));
+        const apply=button({label:'Apply',cls:'btn-primary',onClick:()=>p.apply()});apply.disabled=!p.result;this.banner.append(apply);
+      }
+      if(p.error)this.banner.append(h('span',{class:'lasso-banner-message',style:{color:'var(--danger)'}},p.error));
+      this.banner.append(button({label:'Cancel',onClick:()=>ed.setTool('select')}),h('kbd',{},'Esc'));return;
+    }
+    if(ed.tool==='pinInspect'&&ed.pinInspect){
+      const p=ed.pinInspect,m=p.match;
+      this.banner.append(h('span',{},p.mode==='identify'?'Identify: click a linked pin or inside a paired magnet recess.':'Assembly Preview: click a linked pin or paired magnet recess to preview the mating object.'));
+      if(m)this.banner.append(h('strong',{},`${m.node.name||'Pin object'} → ${m.other.name||'Socket object'}`));
+      if(p.mode==='preview'){
+        const apply=button({label:'Accept',cls:'btn-primary',onClick:()=>ed.acceptPinPreview()});apply.disabled=!p.pose||!!m?.other.locked;this.banner.append(apply);
+        if(m?.other.locked)this.banner.append(h('span',{},'Socket object is locked.'));
+      }
+      this.banner.append(button({label:p.mode==='preview'?'Cancel':'Done',onClick:()=>ed.setTool('select')}),h('kbd',{},'Esc'));return;
+    }
+    if(ed.tool==='pinTransfer'&&ed.pinTransfer){
+      const p=ed.pinTransfer;
+      const prompts=['Click the source flat face.','Click to place tapered pins. When ready, click a flat face on another object.','Click a flat face on a different object.','Move the complete socket pattern over the receiving face; click to apply. Blue fits the face, red does not.'];
+      this.banner.append(h('span',{style:{width:'100%'}},p.magnetMode?['Click the source flat face.',p.magnetMode==='single'?'Click to position magnet recesses, then Apply.':p.magnetMode==='paired'?'Click the position of the first magnet recess.':'Click to place magnet recesses, then choose a receiving face.','Click a flat face on another object.','Move the matching recess pattern; click to apply. Blue fits, red does not.'][p.stage]:p.stage===1&&p.autoTarget?`Matching face found on ${p.autoTarget.node.name||'the paired object'}. Place pins; matching sockets are positioned automatically.`:prompts[p.stage]));
+      if(p.stage===1){
+        if(p.magnetMode){
+          const shape=h('select',{onchange:e=>{p.params.shape=e.target.value;ed.clearTransferMeshes('hover');ed.emit('tool');}},
+            ...[['round','Circular'],['rectangle','Rectangular']].map(([value,label])=>h('option',{value,selected:p.params.shape===value},label)));
+          this.banner.append(h('label',{},'Magnet ',shape));
+          const fields=p.params.shape==='round'?[['diameter','Ø mm',.1,.5]]:[['width','Width mm',.1,.5],['height','Length mm',.1,.5]];
+          fields.push(['thickness','Thickness mm',.1,.5],['clearance','Side gap mm',.05,0],['setback','Below face mm',.05,0]);
+          for(const [key,label,step,min] of fields){
+            const input=h('input',{type:'number',value:p.params[key],min,step,style:{width:'60px'},oninput:e=>{p.params[key]=e.target.value===''?NaN:Number(e.target.value);ed.clearTransferMeshes('hover');}});
+            this.banner.append(h('label',{style:{whiteSpace:'nowrap'}},label+' ',input));
+          }
+        }else{
+        this._pinShapeField(p,()=>{ed.clearTransferMeshes('hover');ed.emit('tool');});
+        for(const [key,label,step,min,max] of [['diameter',['round','star'].includes(p.params.shape)?'Ø mm':'Width mm',.1,.5],['length','Length mm',.1,.5],['taper','Taper °',.5,0,20],['clearance','Radial gap mm',.05,0],['depthClearance','Depth gap mm',.05,0]]){
+          const input=h('input',{type:'number',value:p.params[key],min,max,step,disabled:key==='taper'&&p.params.shape==='square',style:{width:'60px'},oninput:e=>{p.params[key]=e.target.value===''?NaN:Number(e.target.value);ed.clearTransferMeshes('hover');}});
+          this.banner.append(h('label',{style:{whiteSpace:'nowrap'}},label+' ',input));
+        }
+        }
+        const remove=button({label:'Remove last',onClick:()=>ed.removeTransferPin()});
+        const next=button({label:p.magnetMode==='single'?'Apply recesses':p.autoTarget?'Apply paired pins':'Choose receiving face',cls:'btn-primary',onClick:()=>ed.advancePinTransfer()});
+        remove.disabled=next.disabled=!p.pattern.length;
+        this.banner.append(h('strong',{},p.pattern.length+(p.magnetMode?' recesses':' pins')),remove,next);
+      }
+      if(p.stage>=2){
+        this.banner.append(h('strong',{},p.pattern.length+(p.magnetMode?' recesses':' pins')+' · Pattern locked'));
+        if(p.stage===3){
+          const rotate=h('input',{type:'number',value:p.angle,step:5,dataset:{pinTransferAngle:'1'},style:{width:'65px'},oninput:e=>{p.angle=e.target.value===''?NaN:Number(e.target.value);ed.refreshPinTransferPreview();},onkeydown:e=>{if(this._pinTransferArrow(e)){e.preventDefault();e.stopPropagation();}}});
+          const turn=delta=>this._rotatePinTransfer(delta);
+          this.banner.append(button({label:'−15°',onClick:()=>turn(-15)}),h('label',{},'Rotation ° ',rotate),button({label:'+15°',onClick:()=>turn(15)}),h('span',{style:{whiteSpace:'nowrap'}},'← / → 5° · Shift 1°'));
+        }
+        this.banner.append(button({label:'Back',onClick:()=>ed.backPinTransfer()}));
+      }
+      this.banner.append(button({label:'Cancel',onClick:()=>ed.setTool('select')}),h('kbd',{},'Esc'));return;
+    }
+    if(ed.tool==='pins' && ed.pins){
+      const p=ed.pins;
+      this.banner.append(h('span',{style:{width:'100%'}},['Click the cut face of the selected half.','Click the matching cut face on the other half.','Click either cut face to add a pin and matching socket.'][p.stage]));
+      this._pinShapeField(p,()=>{ed.clearPinsPreview();ed.emit('tool');});
+      for(const [key,label,step,min,max] of [['diameter',['round','star'].includes(p.params.shape)?'Ø mm':'Width mm',.1,.5],['length','Length mm',.1,.5],['taper','Taper °',.5,0,20],['clearance','Radial gap mm',.05,0],['depthClearance','Depth gap mm',.05,0]]){
+        const input=h('input',{type:'number',value:p.params[key],min,max,step,disabled:key==='taper'&&p.params.shape==='square',style:{width:'60px'},oninput:e=>{p.params[key]=e.target.value===''?NaN:Number(e.target.value);ed.clearPinsPreview();}});
+        this.banner.append(h('label',{style:{whiteSpace:'nowrap'}},label+' ',input));
+      }
+      this.banner.append(button({label:'Done',onClick:()=>ed.setTool('select')}),h('kbd',{},'Esc'));return;
     }
     if (ed.tool === 'snapPoint') {
       this.banner.append(h('span', {}, ed.snapPlacement?.anchor === 'face' ? (ed.snapPlacement.pickingFace ? 'Click the attachment face on the selected object.' : 'Click a target surface.') : text));
@@ -1335,7 +1489,7 @@ export class App {
 
   _contextMenu(e) {
     const ed = this.editor;
-    if (ed.disabled || ed.tool === 'faceThickness' || ed.tool === 'plate' || ed.tool === 'rim' || ed.tool === 'filletPick' || ed.tool === 'faceAlign' || ed.tool === 'conform') return;
+    if (ed.disabled || ed.tool === 'texture' || ed.tool === 'lassoSplit' || ed.tool === 'pinInspect' || ed.tool === 'pinTransfer' || ed.tool === 'pins' || ed.tool === 'faceThickness' || ed.tool === 'plate' || ed.tool === 'rim' || ed.tool === 'fill' || ed.tool === 'filletPick' || ed.tool === 'faceAlign' || ed.tool === 'planeToPlate' || ed.tool === 'conform') return;
     const hit = ed.pickNode(e);
     if (hit && !ed.selection.has(hit.node.id)) ed.select([hit.node.id]);
     else if (!hit) ed.clearSelection();
@@ -1365,6 +1519,7 @@ export class App {
       { label: 'Send to…', icon: 'folder', disabled: !!ed.editing, submenu: [
         ...this.tabs.filter(t => t.id !== this.designId).map(t => ({ label: t.name, icon: 'folder', onClick: () => this._sendToProject(t.id) })),
         { label: 'Craft', icon: 'folder', disabled: n!==1, onClick: () => this._sendToCraft() },
+        ...(isDesktop?[{label:'Iris',icon:'export',onClick:()=>this.sendToIris()}]:[]),
         'sep', { label: 'New…', icon: 'plus', onClick: () => this._sendToProject(null) },
       ] },
       { label: 'Delete', icon: 'trash', shortcut: 'Del', disabled: !movable.length, onClick: () => ed.deleteSelection() },
@@ -1381,6 +1536,7 @@ export class App {
       'sep',
       { label: 'Align', icon: 'align', shortcut: 'L', disabled: !movable.length, onClick: () => ed.setTool('align') },
       { label: 'Mirror', icon: 'mirror', shortcut: 'M', disabled: !movable.length, onClick: () => ed.setTool('mirror') },
+      { label: 'Plane to Plate', icon: 'drop', disabled: movable.length !== 1 || n !== 1, onClick: () => ed.beginPlaneToPlate() },
       { label: 'Drop to workplane', icon: 'drop', shortcut: 'D', disabled: !movable.length, onClick: () => ed.dropToWorkplane() },
       { label: 'Workplane on selection', icon: 'workplane', shortcut: 'Shift+W', onClick: () => { ed.workplaneAtSelection(); this._updateBanner(); } },
       'sep',
@@ -1393,6 +1549,7 @@ export class App {
       { label: 'Mesh tools…', icon: 'mesh', onClick: () => this.showSideTab('mesh') },
       'sep',
       { label: 'Create Rim', icon: 'rim', disabled: movable.length !== 1 || n !== 1, onClick: () => this.btn.rim.click() },
+      { label: 'Fill', icon: 'fill', disabled: movable.length !== 1 || n !== 1 || movable[0]?.hole, onClick: () => this.btn.fill.click() },
       { label: 'Silhouette', icon: 'silhouette', disabled: movable.length !== 1 || n !== 1, onClick: () => this.btn.silhouette.click() },
       { label: 'Conform to Surface', icon: 'mesh', disabled: movable.length !== 1 || n !== 1, onClick: () => this.btn.conform.click() },
       { label: 'Align to Face', icon: 'faceAlignCentre', disabled: movable.length !== 1 || n !== 1, onClick: () => this.btn.faceAlign.click() },
@@ -1406,6 +1563,50 @@ export class App {
   }
 
   // ---------------------------------------------------------------- keyboard
+  _pinShapeField(p,change){
+    const select=h('select',{title:'Pin cross-section',onchange:e=>{p.params.shape=e.target.value;change();}},...[
+      ['round','Circle'],['square','Square'],['pyramid','Cut-off pyramid'],['star','Star (8-point)']
+    ].map(([value,label])=>h('option',{value,selected:(p.params.shape||'round')===value},label)));
+    this.banner.append(h('label',{style:{whiteSpace:'nowrap'}},'Shape ',select));
+  }
+  showPinsMenu(){
+    const ed=this.editor;
+    if(ed.disabled||ed.busy||this.meshMode.active||ed.editing)return;
+    const m=modal({title:'Pins',width:330});
+    const choices=[
+      ['Plane Cut Pins','pins','Create paired pins on matching split faces',()=>ed.beginPins(),ed.canPins()],
+      ['Pin Transfer','pinTransfer','Create a rigid pattern on separate flat faces',()=>ed.beginPinTransfer(),ed.canPinTransfer()],
+      ['Magnet Recesses','magnet','Cut one or more blind recesses on a flat face',()=>ed.beginPinTransfer('single'),ed.canPinTransfer()],
+      ['Paired Magnets','magnet','Create one matching recess on each of two flat faces',()=>ed.beginPinTransfer('paired'),ed.canPinTransfer()],
+      ['Magnet Transfer','magnet','Transfer a locked recess pattern to another object',()=>ed.beginPinTransfer('transfer'),ed.canPinTransfer()],
+      ['Identify','eye','Highlight the linked socket or magnet recess',()=>ed.beginPinInspect('identify'),true],
+      ['Preview','cube','Preview and accept the mating object position',()=>ed.beginPinInspect('preview'),true]
+    ];
+    for(const [label,ic,tip,run,enabled] of choices){
+      const b=button({label,icon:ic,title:tip,onClick:()=>{
+        m.close();if(this.section.on)this.section.set(false);if(this.meshPanel.sliceOn)this.meshPanel.setSlice(false);if(this.explode.on)this.explode.set(false);
+        if(['pins','pinTransfer','pinInspect'].includes(ed.tool))ed.setTool('select');
+        run();
+      }});
+      b.disabled=!enabled;b.style.width='100%';b.style.justifyContent='flex-start';
+      m.body.append(h('div',{style:{marginBottom:'8px'}},b,h('div',{class:'insp-note'},tip)));
+    }
+    const allow=h('input',{type:'checkbox',checked:!!this.settings?.scaleMagnetRecesses,onchange:e=>this.patchSettings({scaleMagnetRecesses:e.target.checked})});
+    m.body.append(h('label',{style:{display:'flex',gap:'6px',alignItems:'center'}},allow,'Allow magnet resizing'),h('div',{class:'insp-note'},'Off protects magnet dimensions by blocking resizing of magnet-bearing objects.'));
+  }
+  _rotatePinTransfer(delta) {
+    const ed=this.editor,p=ed.pinTransfer;
+    if(ed.tool!=='pinTransfer'||p?.stage!==3||ed.busy||ed.disabled)return false;
+    p.angle=(Number.isFinite(p.angle)?p.angle:0)+delta;
+    const field=this.banner.querySelector('[data-pin-transfer-angle]');
+    if(field)field.value=p.angle;
+    ed.refreshPinTransferPreview();
+    return true;
+  }
+  _pinTransferArrow(e) {
+    if(e.ctrlKey||e.metaKey||e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return false;
+    return this._rotatePinTransfer((e.key==='ArrowLeft'?-1:1)*(e.shiftKey?1:5));
+  }
   _key(e) {
     if (isGeordieShortcut(e)) {
       e.preventDefault(); e.stopPropagation();
@@ -1470,7 +1671,14 @@ export class App {
       else if (ed.selection.size) ed.clearSelection();
       return;
     }
-    if (ed.tool === 'faceThickness' || ed.tool === 'faceAlign' || ed.tool === 'conform' || ed.tool === 'silhouette' || ed.tool === 'plate' || ed.tool === 'rim') { done(); return; }
+    if(ed.tool==='texture'){if(key==='Enter'){if(ed.textureTool?.result)ed.textureTool.apply();else ed.textureTool?.preview();}done();return;}
+    if(ed.tool==='lassoSplit'){
+      if(key==='Backspace'||(ctrl&&key==='z'))ed.lassoSplit?.undoPoint();
+      else if(key==='Enter'){const p=ed.lassoSplit;if(p?.closedPath)p.apply();else p?.close();}
+      done();return;
+    }
+    if (this._pinTransferArrow(e)) { done(); return; }
+    if (ed.tool === 'pinInspect' || ed.tool === 'pinTransfer' || ed.tool === 'pins' || ed.tool === 'faceThickness' || ed.tool === 'faceAlign' || ed.tool === 'planeToPlate' || ed.tool === 'conform' || ed.tool === 'silhouette' || ed.tool === 'plate' || ed.tool === 'rim' || ed.tool === 'fill') { done(); return; }
     if (key === 'Delete' || key === 'Backspace') { done(); ed.deleteSelection(); return; }
     if (key.startsWith('Arrow')) {
       done();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { h, button, toast } from './dom.js';
 import * as ops from '../core/meshops.js';
+import { registerCut } from '../core/pins.js';
 
 // The plane is a temporary viewport helper, never a document object.
 export class PlaneCutPanel {
@@ -94,9 +95,9 @@ export class PlaneCutPanel {
   }
   async apply(){
     if(this.closed||this.ed.busy)return;
-    const n=this.normal.toArray(),d=this.normal.dot(this.group.position),keep=this.keep,nodes=this.nodes;
+    const n=this.normal.toArray(),d=this.normal.dot(this.group.position),keep=this.keep,nodes=this.nodes,frame=this.group.matrixWorld.clone();
     this.dispose();
-    try {const ids=[],fresh=[];await this.ed._busy(()=>{for(const node of nodes){if(this.ed.node(node.id)!==node||node.locked)throw Error('Selection changed; reopen Plane Cut');const M=ops.nodeToMesh(node);let lo=Infinity,hi=-Infinity;for(let i=0;i<M.v.length;i+=3){const s=n[0]*M.v[i]+n[1]*M.v[i+1]+n[2]*M.v[i+2]-d;lo=Math.min(lo,s);hi=Math.max(hi,s);}if(lo>=-1e-6||hi<=1e-6){if((keep==='above'&&hi<=1e-6)||(keep==='below'&&lo>=-1e-6))ids.push(node.id);continue;}const parts=ops.planeCut(M,n,d,{keep,cap:true});if(parts.length!==(keep==='both'?2:1)||parts.some(m=>ops.edgeTable(m).cnt.some(c=>c!==2)))throw Error('Could not complete capped cut');ids.push(node.id);parts.forEach((m,i)=>fresh.push(ops.meshNode(m,node,{keepId:i===0,name:keep==='both'?`${node.name||'Mesh'} ${i?'Bottom':'Top'}`:undefined})));}});if(ids.length)this.ed.replaceNodes(ids,fresh);toast(ids.length?'Cut':'Plane does not cut the selection');}catch(err){toast(err.message||String(err),'warn',6000);}
+    try {const ids=[],fresh=[];await this.ed._busy(()=>{for(const node of nodes){if(this.ed.node(node.id)!==node||node.locked)throw Error('Selection changed; reopen Plane Cut');const M=ops.nodeToMesh(node);let lo=Infinity,hi=-Infinity;for(let i=0;i<M.v.length;i+=3){const s=n[0]*M.v[i]+n[1]*M.v[i+1]+n[2]*M.v[i+2]-d;lo=Math.min(lo,s);hi=Math.max(hi,s);}if(lo>=-1e-6||hi<=1e-6){if((keep==='above'&&hi<=1e-6)||(keep==='below'&&lo>=-1e-6))ids.push(node.id);continue;}const parts=ops.planeCut(M,n,d,{keep,cap:true});if(parts.length!==(keep==='both'?2:1)||parts.some(m=>ops.edgeTable(m).cnt.some(c=>c!==2)))throw Error('Could not complete capped cut');ids.push(node.id);const pair=parts.map((m,i)=>ops.meshNode(m,node,{keepId:i===0,name:keep==='both'?`${node.name||'Mesh'} ${i?'Bottom':'Top'}`:undefined}));if(keep==='both')registerCut(pair,frame);fresh.push(...pair);}});if(ids.length)this.ed.replaceNodes(ids,fresh);toast(ids.length?'Cut':'Plane does not cut the selection');}catch(err){toast(err.message||String(err),'warn',6000);}
   }
   dispose(){if(this.closed)return;this.closed=true;this.stopDrag?.();this.vp.canvas.removeEventListener('pointerdown',this.down,true);window.removeEventListener('keydown',this.key,true);this.el.remove();if(this.gizmoLayer)this.gizmoLayer.style.visibility=this.oldVisibility;this.vp.helpers.remove(this.group);this.vp.helpers.remove(this.handles);const listeners=this.vp.renderListeners;const index=listeners.indexOf(this.syncHandles);if(index>=0)listeners.splice(index,1);this.handles.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});this.group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});if(this.panel.cutPanel===this)this.panel.cutPanel=null;this.vp.requestRender();}
 }

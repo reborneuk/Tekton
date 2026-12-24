@@ -908,3 +908,35 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .dash-thumb {background-size:contain; display:grid; place-items:center; color:var(--muted);}
 .dash-card.current {border-color:var(--accent);}
 .design-tab-home {flex-shrink:0;}
+
+/* Custom menu layout and muted per-tool background colours. */
+.custom-tool { position:relative; min-width:0; border-radius:7px; }
+.custom-tool > .btn { width:100%; }
+.custom-tool.has-colour { background:color-mix(in srgb,var(--panel-3) 55%,var(--custom-tint) 45%); }
+.custom-grid .custom-tool.has-colour > .btn { background:transparent; border-color:color-mix(in srgb,var(--border) 65%,var(--custom-tint) 35%); }
+.custom-grid .custom-tool.has-colour > .btn:hover { background:color-mix(in srgb,var(--accent-soft) 45%,transparent); }
+.custom-grid .custom-tool.has-colour > .btn.active { border-color:var(--accent); background:color-mix(in srgb,var(--accent-soft) 45%,transparent); }
+.custom-tool .custom-reorder,.custom-tool .custom-colour-button { position:absolute; top:2px; width:20px; height:20px; padding:0; border:0; border-radius:4px; background:var(--accent-soft); color:var(--text); opacity:0; z-index:1; }
+.custom-tool .custom-reorder { left:2px; }
+.custom-tool .custom-colour-button { right:2px; cursor:pointer; font-size:11px; }
+.custom-tool:hover .custom-reorder,.custom-tool:hover .custom-colour-button,.custom-tool:focus-within .custom-reorder,.custom-tool:focus-within .custom-colour-button,.custom-tool.reordering .custom-reorder { opacity:1; }
+.custom-tool.reordering { opacity:.55; }
+.custom-tool.reorder-target { outline:2px solid var(--accent); }
+@media (pointer:coarse) { .custom-tool .custom-reorder,.custom-tool .custom-colour-button { opacity:1; } }
+.custom-swatches { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.custom-swatch { display:flex; flex-direction:column; align-items:center; gap:5px; padding:6px 3px; border:1px solid var(--border); border-radius:6px; background:var(--panel-3); color:var(--text); cursor:pointer; font-size:11px; }
+.custom-swatch:hover,.custom-swatch.selected { border-color:var(--accent); }
+.custom-swatch-sample { width:100%; height:30px; border-radius:4px; }
+
+/* Custom menu: stable empty slots, visible drop targets only while arranging. */
+.custom-grid { grid-auto-rows:76px; align-content:start; }
+.custom-empty { min-width:0; border-radius:7px; border:1px solid transparent; }
+.custom-grid.placing-tile .custom-empty { border:1px dashed var(--border); }
+.custom-grid .custom-empty.reorder-target { outline:2px solid var(--accent); background:var(--accent-soft); }
+
+/* Lasso-only banner: full-width instruction row, non-shrinking controls. */
+.mode-banner.lasso-banner { width:max-content; max-width:calc(100% - 28px); box-sizing:border-box; flex-wrap:wrap; justify-content:center; gap:8px 12px; }
+.lasso-banner .lasso-banner-message { flex:1 0 100%; text-align:center; min-width:0; }
+.lasso-banner > :not(.lasso-banner-message) { flex:0 0 auto; white-space:nowrap; }
+.lasso-banner > label { display:inline-flex; align-items:center; gap:5px; }
+.lasso-banner > .btn { min-width:max-content; }

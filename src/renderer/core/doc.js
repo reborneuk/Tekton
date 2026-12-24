@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { ensureGroupNames } from './group-names.mjs';
 import { History, MAX_HISTORY_CHANGES, historyEqual } from './history.mjs';
+import { referenceSerializer, restoreReferences } from './reference-images.mjs';
 
 let counter = 1;
 export const uid = (prefix = 'n') =>
@@ -106,6 +107,7 @@ function fromBase64(b64, Type = Float32Array) {
 
 export function serializeDoc(doc, history = doc.operationHistory) {
   const meshes = {}, meshColors = {}, meshGroups = {};
+  const refs = referenceSerializer(), referenceImages = refs.pack(doc.referenceImages);
   const strip = (node, child = strip) => {
     const out = { ...node };
     if (node.params) {
@@ -144,14 +146,15 @@ export function serializeDoc(doc, history = doc.operationHistory) {
     const states=history.stack.slice(first,end).map((state,i)=>{
       const current=i===index;
       return {nodes:(current?doc.nodes:state.nodes).map(intern),
-        notes:current?(doc.notes||[]):state.notes,selection:state.selection||[]};
+        notes:current?(doc.notes||[]):state.notes,selection:state.selection||[],
+        referenceImages:refs.pack(current?doc.referenceImages:state.referenceImages)};
     });
     const entries=history.entries.slice(first,end).map((e,i)=>i?{id:e.id,toggle:e.toggle??null}:null);
     operationHistory={version:1,index,serial:history.serial,pool,states,entries};
   }
   return JSON.stringify({
     app: 'DabbleCAD', version: 1, name: doc.name, nodes, meshes, meshColors, meshGroups, operationHistory,
-    groupNameCounters: doc.groupNameCounters, workplane: doc.workplane, notes: doc.notes || [], laser: doc.laser || null, cnc: doc.cnc || null, vcnc: doc.vcnc || null,
+    groupNameCounters: doc.groupNameCounters, workplane: doc.workplane, notes: doc.notes || [], referenceImages, referenceAssets: refs.assets, laser: doc.laser || null, cnc: doc.cnc || null, vcnc: doc.vcnc || null,
   });
 }
 
@@ -182,6 +185,7 @@ export function deserializeDoc(text) {
     nodes: raw.nodes.map(n=>revive(n)),
     workplane: { ...defaultWorkplane(), ...(raw.workplane || {}) },
     notes: Array.isArray(raw.notes) ? raw.notes : [],
+    referenceImages: restoreReferences(raw.referenceImages,raw.referenceAssets||[]),
     laser: raw.laser || null,
     cnc: raw.cnc || null,
     vcnc: raw.vcnc || null,
@@ -205,12 +209,12 @@ export function deserializeDoc(text) {
       const states=h.states.map(s=>{
         if(!s||!Array.isArray(s.nodes)||!Array.isArray(s.notes)||!Array.isArray(s.selection)||
            !s.selection.every(id=>typeof id==='string')||!s.notes.every(n=>n&&Array.isArray(n.pos)&&n.pos.length===3&&n.pos.every(Number.isFinite)))throw Error('Invalid history snapshot');
-        return {nodes:s.nodes.map(ref),notes:s.notes,selection:s.selection};
+        return {nodes:s.nodes.map(ref),notes:s.notes,selection:s.selection,referenceImages:restoreReferences(s.referenceImages,raw.referenceAssets||[])};
       });
       // The main document remains authoritative, even if another app changed
       // it or a saved snapshot was corrupt. Never apply stale undo data.
       const current=states[h.index];
-      if(!current||!historyEqual(current.nodes,doc.nodes)||!historyEqual(current.notes,doc.notes))throw Error('History does not match the saved design');
+      if(!current||!historyEqual(current.nodes,doc.nodes)||!historyEqual(current.notes,doc.notes)||!historyEqual(current.referenceImages,doc.referenceImages))throw Error('History does not match the saved design');
       doc.operationHistory=History.restore(states,h.index,h.entries,h.serial);
     }catch(err){console.warn('Saved operation history ignored:',err.message);}
   }
@@ -220,7 +224,7 @@ export function deserializeDoc(text) {
 export const defaultWorkplane = () => ({ width: 200, length: 200, snap: 1, units: 'mm', gridVisible: true, gridLabel: 'Workplane' });
 
 export function newDoc(name) {
-  return { name: name || randomName(), nodes: [], groupNameCounters: { Group: 0, Bundle: 0 }, workplane: defaultWorkplane(), notes: [] };
+  return { name: name || randomName(), nodes: [], groupNameCounters: { Group: 0, Bundle: 0 }, workplane: defaultWorkplane(), notes: [], referenceImages: [] };
 }
 
 const ADJ = ['Brilliant', 'Fantastic', 'Mighty', 'Tremendous', 'Shiny', 'Grand', 'Daring', 'Epic', 'Stunning', 'Swanky',

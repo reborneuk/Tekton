@@ -5,6 +5,7 @@ import {selectPlate,createPlate} from './core/plate.js';
 import { movementBasis, displacement } from './core/movement-axes.mjs';
 import { ensureGroupNames, retainGroupName } from './core/group-names.mjs';
 import {pickRim,createRim} from './core/rim.js';
+import {pickFill,createInsert,solidifyOutline} from './core/fill.js';
 import { createSilhouette } from './core/silhouette.js';
 import { retainConformProfile, restoreConformProfile } from './core/conform-history.js';
 import { transferComponentFillets } from './core/fillet-transfer.js';
@@ -12,14 +13,23 @@ import { conformArtwork } from './core/surface-conform.js';
 // Editor: owns the document, selection, tools and every modelling command.
 import * as THREE from 'three';
 import { History, cloneNode, makeGroup, makeShape, mat4, uid, newDoc, ownColors } from './core/doc.js';
+import { cloneReferences } from './core/reference-images.mjs';
 import { getGeometry, bakedWorldGeometry, expandBox, getEdges, measure, stats as geoStats, isSized } from './core/geometry.js';
 import { layFlatRotation } from './core/printtools.js';
 import { toast } from './ui/dom.js';
 import { KINDS } from './core/shapes.js';
 import { FilletPick } from './view/filletpick.js';
 import { faceBasis, projectedBounds, alignmentDelta } from './view/face-align.js';
+import { planeToPlateMatrix } from './view/plane-to-plate.mjs';
 import { FaceHighlight, flatRegion } from './view/facehl.js';
+import { matchingCut, cutFrame, cutPoint, readPinSettings, savePinSettings, pinGeometries, addPinPair } from './core/pins.js';
+import {validTransferNode,transferFace,transferPoint,validatePinPlacement,transferredPattern,fitsSockets,transferPreview,applyTransfer,autoTransferTarget,autoTransferAnchor} from './core/pin-transfer.js';
+import {readMagnetSettings,saveMagnetSettings,hasMagnetRecess} from './core/magnet-profile.js';
+import {validateMagnetPlacement,magnetPreview,fitsMagnets,applyMagnets} from './core/magnets.js';
+import {findPinLink,matingMatrix,socketHighlight,linkedPinNodes} from './core/pin-links.js';
 import { FaceThickness } from './view/face-thickness.js';
+import { TextureTool } from './view/texture-tool.js';
+import { LassoSplitTool } from './view/lasso-split-tool.js';
 
 class Emitter {
   constructor() { this._l = {}; }
@@ -80,7 +90,7 @@ export class Editor extends Emitter {
 
     viewport.handlers.leftDown = (e) => this._leftDown(e);
     viewport.handlers.hover = (e) => this._hover(e);
-    viewport.handlers.leave = () => { if (this.snapPlacement) this.previewSnapPoint(null); if(this.filletPick) this.filletPick.hover(null); if(this.faceAlign && !this.faceAlign.target) this.highlightFace(null); if(this.tool==='faceThickness')this.faceThickness?.leave(); };
+    viewport.handlers.leave = () => { if (this.snapPlacement) this.previewSnapPoint(null); if(this.filletPick) this.filletPick.hover(null); if(this.tool==='planeToPlate' || (this.faceAlign && !this.faceAlign.target)) this.highlightFace(null); if(this.tool==='faceThickness')this.faceThickness?.leave(); if(this.pins)this.clearPinsPreview(); if(this.pinTransfer&&this.pinTransfer.stage!==3){this.clearTransferMeshes('hover');this.highlightFace(null);} };
     viewport.handlers.contextMenu = (e) => this.emit('contextmenu', e);
     viewport.handlers.dblclick = (e) => this._dblclick(e);
   }
@@ -131,6 +141,7 @@ export class Editor extends Emitter {
     return {
       nodes: this.doc.nodes.map((n) => cloneNode(n)),
       notes: this.doc.notes.map((n) => ({ ...n, pos: [...n.pos] })),
+      referenceImages: cloneReferences(this.doc.referenceImages),
       selection: [...this.selection],
     };
   }
@@ -138,6 +149,7 @@ export class Editor extends Emitter {
   _restore(state) {
     this.doc.nodes = state.nodes.map((n) => cloneNode(n));
     this.doc.notes = state.notes.map((n) => ({ ...n, pos: [...n.pos] }));
+    this.doc.referenceImages = cloneReferences(state.referenceImages);
     const ids = new Set(this.doc.nodes.map((n) => n.id));
     this.selection = new Set(state.selection.filter((id) => ids.has(id)));
     this.dupState = null;
@@ -168,7 +180,7 @@ export class Editor extends Emitter {
 
   // ---------------------------------------------------------------- scene sync
   sync() {
-    if(this.filletPick || this.faceAlign || this.conform || this.silhouettePick || this.rimPick || this.platePick || this.tool==='faceThickness') this.setTool('select');
+    if(this.textureTool || this.lassoSplit || this.pinInspect || this.pinTransfer || this.pins || this.tool==='planeToPlate' || this.filletPick || this.faceAlign || this.conform || this.silhouettePick || this.rimPick || this.platePick || this.tool==='faceThickness') this.setTool('select');
     const live = new Set();
     for (const node of this.doc.nodes) {
       live.add(node.id);
@@ -277,7 +289,7 @@ export class Editor extends Emitter {
 
   /** Push node matrices to meshes without rebuilding anything (used while dragging). */
   touch(nodes) {
-    if(this.tool==='faceThickness')this.setTool('select');
+    if(this.textureTool || this.lassoSplit || this.pinInspect || this.pinTransfer || this.pins || this.tool==='faceThickness')this.setTool('select');
     if(this.conform && nodes.includes(this.conform.source) && (this.conform.result || this.conform.error)){
       this.clearConformPreview(); this.emit('conform-preview');
     }
@@ -299,7 +311,7 @@ export class Editor extends Emitter {
 
   select(ids, { add = false, toggle = false } = {}) {
     this.history.endMovement();
-    if(this.filletPick || this.faceAlign || this.conform || this.silhouettePick || this.rimPick || this.platePick || this.tool==='faceThickness') this.setTool('select');
+    if(this.textureTool || this.lassoSplit || this.pinInspect || this.pinTransfer || this.pins || this.tool==='planeToPlate' || this.filletPick || this.faceAlign || this.conform || this.silhouettePick || this.rimPick || this.platePick || this.tool==='faceThickness') this.setTool('select');
     if (this.editing && ids.some(id => this.editing.outside.has(id))) { if (!this.exitGroup(true)) return; ids = ids.filter(id => this.node(id)); }
     if (!add && !toggle) this.selection.clear();
     for (const id of ids) {
@@ -366,6 +378,59 @@ export class Editor extends Emitter {
     this.finishTransform();
   }
 
+  /** Resize linked assemblies without extending ordinary move/rotate selection. */
+  scaleTargets(nodes) {
+    const result=this.settings.linkedScaling&&!this.editing
+      ? linkedPinNodes(nodes,id=>this.node(id)) : {nodes,linked:false};
+    if(result.nodes.some(n=>n.locked)){
+      toast('A linked object is locked. Unlock it before scaling the assembly.','warn');
+      return null;
+    }
+    if(!this.settings.scaleMagnetRecesses&&result.nodes.some(hasMagnetRecess)){
+      toast('Magnet dimensions are protected. Enable Allow magnet resizing in the Pins menu to resize these recesses.','warn',5000);
+      return null;
+    }
+    // Capture each follower's own footprint centre and base in workplane
+    // coordinates once, before any live resize changes its bounds.
+    const selected=new Set(nodes.map(n=>n.id));
+    result.pivots=new Map();
+    for(const n of result.nodes){
+      if(selected.has(n.id))continue;
+      const b=this.bounds([n]);
+      const pivot=b.isEmpty()
+        ? new THREE.Vector3().setFromMatrixPosition(mat4(n.matrix)).applyMatrix4(this.frameInv)
+        : b.getCenter(new THREE.Vector3());
+      if(!b.isEmpty())pivot.z=b.min.z;
+      result.pivots.set(n.id,pivot);
+    }
+    return result;
+  }
+
+  applyScale(targets, start, deltaLocal) {
+    if(!targets.pivots.size){
+      this.applyLocal(targets.nodes,start,deltaLocal);
+      return;
+    }
+    // The selected part(s) keep the ordinary resize pivot. Followers receive
+    // only the linear scaling, never the selected part's pivot translation.
+    const linear=deltaLocal.clone().setPosition(0,0,0);
+    const primary=this.frame.clone().multiply(deltaLocal).multiply(this.frameInv);
+    for(const n of targets.nodes){
+      const pivot=targets.pivots.get(n.id);
+      const world=pivot
+        ? this.frame.clone().multiply(about(pivot,linear)).multiply(this.frameInv)
+        : primary;
+      mat4(start.get(n.id)).premultiply(world).toArray(n.matrix);
+    }
+    this.touch(targets.nodes);
+  }
+
+  scaleSelection(deltaLocal, nodes = this.movableNodes(), targets = this.scaleTargets(nodes)) {
+    if(!targets||!targets.nodes.length)return;
+    this.applyScale(targets,this.startMatrices(targets.nodes),deltaLocal);
+    this.finishTransform();
+  }
+
   // ---------------------------------------------------------------- workplane frame / tools
   setFrame(matrix) {
     if (matrix) {
@@ -396,8 +461,36 @@ export class Editor extends Emitter {
     this.faceThickness ||= new FaceThickness(this);
   }
 
+  beginTexture(){
+    if(this.disabled||this.busy||this.editing||this.selection.size!==1)return;
+    if(this.textureTool){this.setTool('select');return;}
+    const node=this.movableNodes()[0];if(!node||node.hidden||node.hole)return;
+    const linked=n=>n.pinCut||n.pinLinks?.length||hasMagnetRecess(n)||n.children?.some(linked);
+    if(linked(node)){toast('Texture cannot retain assembly connections. Texture the shape before adding pins or magnets.','warn',5000);return;}
+    try{const tool=new TextureTool(this,node);this.setTool('texture');this.textureTool=tool;this.emit('tool');}
+    catch(err){toast(err.message,'warn',5000);}
+  }
+
+  beginLassoSplit(){
+    if(this.disabled||this.busy||this.editing||this.selection.size!==1)return;
+    const node=this.movableNodes()[0];if(!node||node.hidden||node.hole)return;
+    if(this.lassoSplit){this.setTool('select');return;}
+    const linked=n=>n.pinCut||n.pinLinks?.length||hasMagnetRecess(n)||n.children?.some(linked);
+    if(linked(node)){toast('Lasso Split cannot yet retain existing assembly connections. Cut before adding pins or magnets.','warn',5000);return;}
+    try{
+      const tool=new LassoSplitTool(this,node);
+      this.setTool('lassoSplit');this.lassoSplit=tool;this.emit('tool');
+    }catch(err){toast(err.message,'warn',5000);}
+  }
+
   setTool(tool) {
+    if(this.textureTool){this.textureTool.dispose();this.textureTool=null;}
+    if(this.lassoSplit){this.lassoSplit.dispose();this.lassoSplit=null;}
+    if(this.pinInspect){this.clearPinInspect();this.pinInspect=null;}
+    if(this.pinTransfer){this.clearTransferMeshes('hover');this.clearTransferMeshes('fixed');this.highlightFace(null);this.pinTransfer=null;}
+    if(this.pins){this.clearPinsPreview();this.pins=null;}
     if(this.tool==='faceThickness')this.faceThickness?.clear();
+    if(this.tool==='planeToPlate')this.highlightFace(null);
     if(this.ghostReveal && tool!=='select'){this.ghostReveal=false;for(const n of this.doc.nodes)this._syncMesh(n);this.viewport.requestRender();}
     if(this.rimPick)this.clearRim();
     if(this.platePick)this.clearPlate();
@@ -410,7 +503,7 @@ export class Editor extends Emitter {
     this.tool = this.tool === tool && tool !== 'select' && tool !== 'place' ? 'select' : tool;
     if (this.tool !== 'align' && this.alignAnchor) { this.alignAnchor = null; this.refreshOutlines(); }
     if (this.picking && this.tool !== 'pick') { const p = this.picking; this.picking = null; p.done(null); }
-    this.viewport.canvas.style.cursor = ['workplane', 'ruler', 'note', 'pick', 'snapPoint', 'filletPick', 'faceAlign', 'conform', 'rim', 'plate', 'faceThickness'].includes(this.tool) ? 'crosshair' : '';
+    this.viewport.canvas.style.cursor = ['workplane', 'ruler', 'note', 'pick', 'snapPoint', 'filletPick', 'faceAlign', 'planeToPlate', 'conform', 'rim', 'fill', 'plate', 'faceThickness', 'pins', 'pinTransfer', 'pinInspect', 'lassoSplit', 'texture'].includes(this.tool) ? 'crosshair' : '';
     this.emit('tool');
     this.emit('selection');
   }
@@ -454,8 +547,12 @@ export class Editor extends Emitter {
   // ---------------------------------------------------------------- pointer handling
   _hover(e) {
     if (this.disabled) return;
+    if(this.textureTool||this.lassoSplit||this.pinInspect)return;
+    if(this.pinTransfer)return this.hoverPinTransfer(e);
+    if(this.pins)return this.hoverPins(e);
     if (this.tool === 'faceThickness') return this.faceThickness?.hover(e);
-    if (this.tool === 'plate' || this.tool === 'rim' || this.tool === 'conform') return;
+    if (this.tool === 'plate' || this.tool === 'rim' || this.tool === 'fill' || this.tool === 'conform') return;
+    if (this.tool === 'planeToPlate') { const hit=this.pickNode(e); this.highlightFace(hit && this.selection.has(hit.node.id) && hit.faceIndex!=null ? hit : null); return; }
     if (this.tool === 'faceAlign') return this.hoverFaceAlign(e);
     if (this.tool === 'filletPick') return this.filletPick?.hover(e);
     if (this.tool === 'snapPoint') return this.previewSnapPoint(e);
@@ -465,8 +562,8 @@ export class Editor extends Emitter {
   }
 
   _dblclick(e) {
-    if(this.ghostReveal||this.tool==='faceThickness')return;
-    if (this.platePick || this.rimPick || this.silhouettePick || this.disabled || this.tool === 'snapPoint' || this.tool === 'filletPick' || this.tool === 'faceAlign' || this.tool === 'conform') return;
+    if(this.ghostReveal||this.textureTool||this.lassoSplit||this.pinInspect||this.pinTransfer||this.pins||this.tool==='faceThickness')return;
+    if (this.platePick || this.rimPick || this.silhouettePick || this.disabled || this.tool === 'snapPoint' || this.tool === 'filletPick' || this.tool === 'faceAlign' || this.tool === 'planeToPlate' || this.tool === 'conform') return;
     const hit = this.pickNode(e);
     if (hit) this.emit('dblclick', hit.node);
   }
@@ -480,15 +577,21 @@ export class Editor extends Emitter {
     }
     if (this.silhouettePick) return;
     if (this.disabled || this.placing) return; // handled by the placement listeners
+    if(this.textureTool)return this.textureTool.click(e);
+    if(this.lassoSplit)return this.lassoSplit.click(e);
+    if(this.pinInspect)return this.clickPinInspect(e);
+    if(this.pinTransfer)return this.clickPinTransfer(e);
+    if(this.pins)return this.clickPins(e);
     if (this.tool==='faceThickness')return this.faceThickness?.click(e);
     if(this.platePick){const p=this.platePick,hit=this.pickNode(e);if(hit?.node!==p.source)return;p.hit=hit;this.previewPlate();this.emit('tool');return;}
-    if(this.rimPick){const p=this.rimPick,hit=this.pickNode(e);if(hit?.node!==p.source)return;this.clearRimPreview();p.profile=null;try{p.hit={point:hit.point,normal:hit.normal};p.profile=pickRim(p.source,hit.point,p.axis,hit.normal);this.previewRim();}catch(err){p.error=err.message;}this.emit('tool');return;}
+    if(this.rimPick){const p=this.rimPick;if(p.fill&&p.mode==='solidify')return;const hit=this.pickNode(e);if(hit?.node!==p.source)return;this.clearRimPreview();p.profile=null;try{p.hit={point:hit.point,normal:hit.normal};p.profile=(p.fill?pickFill:pickRim)(p.source,hit.point,p.axis,hit.normal);this.previewRim();}catch(err){p.error=err.message;}this.emit('tool');return;}
     if (this.tool === 'filletPick') {this.filletPick?.click(e);this.emit('tool');return;}
     if (this.tool === 'conform') {
       const hit=this.pickNode(e);
       if(hit?.node===this.conform.source && !e.shiftKey) return this._dragMove(e,hit);
       return this.pickConform(e);
     }
+    if (this.tool === 'planeToPlate') return this.pickPlaneToPlate(e);
     if (this.tool === 'faceAlign') return this.pickFaceAlign(e);
     if (this.tool === 'snapPoint') return this.finishSnapPoint(e);
     if (this.tool === 'workplane') return this._pickWorkplane(e);
@@ -523,7 +626,219 @@ export class Editor extends Emitter {
     }
     if (e.shiftKey) { this.select([node.id], { toggle: true }); return; }
     if (!this.selection.has(node.id)) this.select([node.id]);
+    this.lastTransferHit={hit,matrix:[...hit.node.matrix]};
+    this.lastCutHit=hit.node.pinCut&&cutPoint(hit)?{hit,matrix:[...hit.node.matrix]}:null;
     this._dragMove(e, hit);
+  }
+
+  canPins(){
+    const a=this.movableNodes()[0];
+    return !this.editing&&this.selection.size===1&&matchingCut(a,this.node(a?.pinCut?.partner));
+  }
+  beginPins(){
+    if(this.pins){this.setTool('select');return;}
+    if(this.disabled||this.busy||!this.canPins())return;
+    const a=this.movableNodes()[0],b=this.node(a.pinCut.partner),last=this.lastCutHit;
+    try{cutFrame(a);cutFrame(b);}catch(err){toast(err.message,'warn');return;}
+    const selectedFace=last?.hit.node===a&&last.hit.mesh===this.meshes.get(a.id)&&last.matrix.every((v,i)=>v===a.matrix[i])&&cutPoint(last.hit);
+    this.setTool('pins');this.pins={a:a.id,b:b.id,stage:selectedFace?1:0,params:readPinSettings(),preview:[]};
+    this.emit('tool');
+  }
+  clearPinsPreview(){
+    const p=this.pins;if(!p)return;
+    for(const mesh of p.preview){this.viewport.helpers.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();}
+    p.preview=[];this.highlightFace(null);this.viewport.requestRender();
+  }
+  hoverPins(e){
+    const p=this.pins;if(!p||this.busy)return;
+    this.clearPinsPreview();
+    const hit=this.pickNode(e),point=cutPoint(hit);
+    const id=hit?.node.id;
+    if(!point||(p.stage===0?id!==p.a:p.stage===1?id!==p.b:id!==p.a&&id!==p.b))return;
+    if(p.stage<2){this.highlightFace(hit);return;}
+    const a=hit.node,b=this.node(id===p.a?p.b:p.a);
+    try{
+      const g=pinGeometries(a,b,point,p.params);
+      for(const [geometry,color] of [[g.pin,0x51ef83],[g.socket,0x48aaff]]){
+        const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color,transparent:true,opacity:.45,depthTest:false,depthWrite:false}));
+        mesh.renderOrder=50;mesh.raycast=()=>{};this.viewport.helpers.add(mesh);p.preview.push(mesh);
+      }
+      this.viewport.requestRender();
+    }catch{/* Invalid geometry settings or overlap; click gives a detailed message. */}
+  }
+  clickPins(e){
+    const p=this.pins;if(!p||this.busy)return;
+    const hit=this.pickNode(e),point=cutPoint(hit),id=hit?.node.id;
+    if(!point||(p.stage===0?id!==p.a:p.stage===1?id!==p.b:id!==p.a&&id!==p.b)){
+      toast('Click the original cut face of '+(p.stage===0?'the selected half':p.stage===1?'its matching half':'either half'),'warn');return;
+    }
+    if(p.stage<2){this.clearPinsPreview();p.stage++;this.emit('tool');return;}
+    const a=hit.node,b=this.node(id===p.a?p.b:p.a);
+    this.clearPinsPreview();
+    try{
+      const result=addPinPair(a,b,point,p.params);savePinSettings(p.params);
+      this.setTool('select');this.replaceNodes([a.id,b.id],result);
+      this.select([p.a]);this.setTool('pins');this.pins={...p,preview:[]};this.emit('tool');
+      toast('Pin and socket added');
+    }catch(err){toast(err.message||String(err),'warn',5000);}
+  }
+
+  canPinTransfer(){return !this.editing&&this.selection.size===1&&validTransferNode(this.movableNodes()[0]);}
+  beginPinTransfer(magnetMode=null){
+    if(this.pinTransfer){this.setTool('select');return;}
+    if(this.disabled||this.busy||!this.canPinTransfer())return;
+    const node=this.movableNodes()[0],last=this.lastTransferHit;
+    let face=null;
+    if(last?.hit.node===node&&last.hit.mesh===this.meshes.get(node.id)&&last.matrix.every((v,i)=>v===node.matrix[i])){
+      try{face=transferFace(last.hit);}catch{/* Pick another face. */}
+    }
+    this.setTool('pinTransfer');
+    this.pinTransfer={node,source:face,target:null,autoTarget:face&&!magnetMode?autoTransferTarget(face,id=>this.node(id),id=>this.meshes.get(id)):null,stage:face?1:0,params:readPinSettings(),pattern:[],angle:0,anchor:null,fixed:[],hover:[]};
+    if(magnetMode)Object.assign(this.pinTransfer,{magnetMode,params:readMagnetSettings()});
+    this.emit('tool');
+  }
+  clearTransferMeshes(key){
+    const p=this.pinTransfer;if(!p)return;
+    for(const mesh of p[key]){this.viewport.helpers.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();}
+    p[key]=[];this.viewport.requestRender();
+  }
+  drawTransferMesh(key,geometry,color){
+    const p=this.pinTransfer;
+    const m=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color,transparent:true,opacity:.48,depthTest:false,depthWrite:false}));
+    m.renderOrder=50;m.raycast=()=>{};this.viewport.helpers.add(m);p[key].push(m);
+  }
+  redrawTransferPins(){
+    const p=this.pinTransfer;if(!p)return;
+    this.clearTransferMeshes('fixed');
+    for(const item of p.pattern){this.drawTransferMesh('fixed',(p.magnetMode?magnetPreview:transferPreview)(p.source,item),0x51ef83);if(p.autoTarget){const q={...item,y:-item.y};this.drawTransferMesh('fixed',(p.magnetMode?magnetPreview:transferPreview)(p.autoTarget,q,true),0x48aaff);}}
+    this.viewport.requestRender();
+  }
+  transferAnchor(e,hit){
+    const p=this.pinTransfer,target=p?.target;if(!target)return null;
+    const point=transferPoint(target,hit);
+    if(point)return point;
+    if(!this.viewport.rayFromClient)return null;
+    // The centre of a pattern may lie over an existing opening in the face.
+    const ray=this.viewport.rayFromClient(e.clientX,e.clientY),n=new THREE.Vector3().setFromMatrixColumn(target.frame,2);
+    if(ray.direction.dot(n)>=-1e-5)return null;
+    const origin=new THREE.Vector3().setFromMatrixPosition(target.frame);
+    const w=ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n,origin),new THREE.Vector3());
+    if(!w)return null;
+    w.applyMatrix4(target.inv);return {x:w.x,y:w.y};
+  }
+  refreshPinTransferPreview(){
+    const p=this.pinTransfer;if(!p)return;this.clearTransferMeshes('hover');
+    if(p.stage!==3||!p.anchor)return;
+    try{
+      const positions=transferredPattern(p.pattern,p.anchor,p.angle),ok=(p.magnetMode?fitsMagnets:fitsSockets)(p.target,positions);
+      for(const item of positions)this.drawTransferMesh('hover',(p.magnetMode?magnetPreview:transferPreview)(p.target,item,true,p.angle),ok?0x48aaff:0xff5555);
+      this.viewport.requestRender();
+    }catch{/* Incomplete rotation input. */}
+  }
+  hoverPinTransfer(e){
+    const p=this.pinTransfer;if(!p||this.busy)return;
+    const hit=this.pickNode(e);
+    if(p.stage===0||p.stage===2){
+      this.highlightFace(hit&&validTransferNode(hit.node)&&(p.stage===0?hit.node===p.node:hit.node!==p.node)?hit:null);return;
+    }
+    if(p.stage===3){p.anchor=this.transferAnchor(e,hit);this.refreshPinTransferPreview();return;}
+    this.clearTransferMeshes('hover');
+    const point=transferPoint(p.source,hit);if(!point)return;
+    try{
+      let ok=true;try{(p.magnetMode?validateMagnetPlacement:validatePinPlacement)(p.source,point,p.params,p.pattern);}catch{ok=false;}
+      const item={...point,params:p.params};
+      if(p.autoTarget){const q={...item,y:-item.y};ok=ok&&(p.magnetMode?fitsMagnets:fitsSockets)(p.autoTarget,[q]);this.drawTransferMesh('hover',(p.magnetMode?magnetPreview:transferPreview)(p.autoTarget,q,true),ok?0x48aaff:0xff5555);}
+      this.drawTransferMesh('hover',(p.magnetMode?magnetPreview:transferPreview)(p.source,item),ok?0x51ef83:0xff5555);
+      this.viewport.requestRender();
+    }catch{/* Invalid dimensions. */}
+  }
+  advancePinTransfer(){
+    const p=this.pinTransfer;if(!p||p.stage!==1||!p.pattern.length)return;
+    if(p.magnetMode==='single'){
+      try{this.finishPinTransfer(p,null,null,0);}catch(err){toast(err.message||String(err),'warn',5000);}return;
+    }
+    if(p.autoTarget){try{this.finishPinTransfer(p,p.autoTarget,autoTransferAnchor(p.pattern),0);}catch(err){toast(err.message||String(err),'warn',5000);}return;}
+    this.clearTransferMeshes('hover');this.highlightFace(null);p.stage=2;this.emit('tool');
+  }
+  backPinTransfer(){
+    const p=this.pinTransfer;if(!p||p.stage<2)return;
+    this.clearTransferMeshes('hover');this.highlightFace(null);p.anchor=null;p.target=null;p.stage=p.stage===3?2:1;if(p.stage===1&&p.magnetMode==='paired'){p.pattern=[];this.redrawTransferPins();}this.emit('tool');
+  }
+  removeTransferPin(){
+    const p=this.pinTransfer;if(p?.stage!==1)return;p.pattern.pop();this.clearTransferMeshes('hover');this.redrawTransferPins();this.emit('tool');
+  }
+  clickPinTransfer(e){
+    const p=this.pinTransfer;if(!p||this.busy)return;
+    const hit=this.pickNode(e);
+    try{
+      if(p.stage===0){
+        if(hit?.node!==p.node)throw Error('Click a flat face on the selected object.');
+        p.source=transferFace(hit);p.autoTarget=p.magnetMode?null:autoTransferTarget(p.source,id=>this.node(id),id=>this.meshes.get(id));p.stage=1;this.highlightFace(null);this.emit('tool');return;
+      }
+      if(p.stage===1){
+        if(p.magnetMode!=='single'&&!p.autoTarget&&p.pattern.length&&hit&&hit.node!==p.node){
+          p.target=transferFace(hit);p.stage=3;p.anchor={x:0,y:0};this.highlightFace(null);this.refreshPinTransferPreview();this.emit('tool');return;
+        }
+        const point=transferPoint(p.source,hit);if(!point)throw Error('Click the selected flat face.');
+        const item=(p.magnetMode?validateMagnetPlacement:validatePinPlacement)(p.source,point,p.params,p.pattern);
+        if(p.autoTarget&&!(p.magnetMode?fitsMagnets:fitsSockets)(p.autoTarget,[{...item,y:-item.y}]))throw Error('The automatically aligned socket does not fit the mating face.');
+        p.pattern.push(item);
+        if(p.magnetMode==='paired'){this.redrawTransferPins();this.advancePinTransfer();return;}
+        this.clearTransferMeshes('hover');this.redrawTransferPins();this.emit('tool');return;
+      }
+      if(p.stage===2){
+        if(!hit||hit.node===p.node)throw Error('Choose a flat face on a different solid object.');
+        p.target=transferFace(hit);p.stage=3;p.anchor={x:0,y:0};this.highlightFace(null);this.refreshPinTransferPreview();this.emit('tool');return;
+      }
+      const anchor=this.transferAnchor(e,hit);if(!anchor)throw Error('Move the pattern onto the receiving face.');
+      this.finishPinTransfer(p,p.target,anchor,p.angle);
+    }catch(err){toast(err.message||String(err),'warn',5000);}
+  }
+
+  finishPinTransfer(p,target,anchor,angle){
+    for(const f of [p.source,target].filter(Boolean))if(this.node(f.node.id)!==f.node||this.meshes.get(f.node.id)!==f.mesh)throw Error('An object changed; restart Pin Transfer.');
+    const result=(p.magnetMode?applyMagnets:applyTransfer)(p.source,target,p.pattern,anchor,angle);
+    (p.magnetMode?saveMagnetSettings:savePinSettings)(p.pattern[p.pattern.length-1].params);
+    this.setTool('select');this.replaceNodes([p.source.node.id,...(target?[target.node.id]:[])],result);
+    toast(p.magnetMode?'Magnet recesses added':'Pin pattern transferred');
+  }
+
+  beginPinInspect(mode){
+    if(this.disabled||this.busy||this.editing)return;
+    if(this.tool==='pinInspect')this.setTool('select');
+    this.setTool('pinInspect');this.pinInspect={mode,helpers:[],match:null,pose:null};this.emit('tool');
+  }
+  clearPinInspect(){
+    const p=this.pinInspect;if(!p)return;
+    for(const m of p.helpers){this.viewport.helpers.remove(m);m.geometry.dispose();m.material.dispose();}
+    p.helpers=[];p.match=null;p.pose=null;this.viewport.requestRender();
+  }
+  clickPinInspect(e){
+    const p=this.pinInspect;if(!p||this.busy)return;
+    const hit=this.pickNode(e),match=findPinLink(hit,id=>this.node(id));
+    this.clearPinInspect();
+    if(!match){toast('Click a linked pin or the inside of a paired magnet recess.','warn');this.emit('tool');return;}
+    try{
+      const highlight=new THREE.Mesh(socketHighlight(match),new THREE.MeshBasicMaterial({color:0x39bfff,transparent:true,opacity:.7,depthTest:false,depthWrite:false}));
+      highlight.renderOrder=80;highlight.raycast=()=>{};this.viewport.helpers.add(highlight);p.helpers.push(highlight);
+      p.match=match;
+      if(p.mode==='preview'){
+        const pose=matingMatrix(match);
+        const mat=new THREE.MeshStandardMaterial({color:ownColors(match.other)?0xffffff:match.other.color,vertexColors:ownColors(match.other),transparent:true,opacity:.38,depthWrite:false,side:THREE.DoubleSide});
+        const ghost=new THREE.Mesh(getGeometry(match.other).clone(),mat);ghost.matrixAutoUpdate=false;ghost.matrix.copy(pose);ghost.updateMatrixWorld(true);ghost.raycast=()=>{};
+        this.viewport.helpers.add(ghost);p.helpers.push(ghost);p.pose=pose.toArray();
+        p.sourceMatrix=[...match.node.matrix];p.targetMatrix=[...match.other.matrix];
+      }
+      this.viewport.requestRender();this.emit('tool');
+    }catch(err){this.clearPinInspect();toast(err.message||String(err),'warn');this.emit('tool');}
+  }
+  acceptPinPreview(){
+    const p=this.pinInspect,m=p?.match;if(p?.mode!=='preview'||!p.pose||!m)return;
+    if(this.node(m.node.id)!==m.node||this.node(m.other.id)!==m.other||m.other.locked||
+      p.sourceMatrix.some((v,i)=>v!==m.node.matrix[i])||p.targetMatrix.some((v,i)=>v!==m.other.matrix[i])){
+      toast('The receiving object is locked or has changed. Preview again.','warn');this.clearPinInspect();this.emit('tool');return;
+    }
+    m.other.matrix=[...p.pose];this.setTool('select');this.select([m.other.id]);this.sync();this.commit();this.emit('selection');
   }
 
   beginPlate(){if(this.platePick){this.setTool('select');return;}const nodes=this.movableNodes();if(nodes.length!==1||this.selection.size!==1)return;this.setTool('plate');this.platePick={source:nodes[0],matrix:[...nodes[0].matrix],thickness:1,angle:20,direction:'out'};this.emit('tool');}
@@ -532,11 +847,19 @@ export class Editor extends Emitter {
   previewPlate(){const p=this.platePick;if(!p)return;this.clearPlatePreview();p.error=null;if(!p.hit)return;try{const n=createPlate(p.source,selectPlate(p.source,p.hit,p.angle),p.thickness,p.direction);p.ghost=new THREE.Mesh(getGeometry(n).clone(),new THREE.MeshBasicMaterial({color:0x29c5ff,transparent:true,opacity:0.85,side:THREE.DoubleSide}));p.ghost.matrixAutoUpdate=false;p.ghost.matrix.fromArray(n.matrix);p.ghost.raycast=()=>{};this.viewport.helpers.add(p.ghost);p.result=n;this.viewport.requestRender();}catch(e){this.clearPlatePreview();p.error=e.message;}}
   applyPlate(){const p=this.platePick;if(!p?.result)return;if(this.node(p.source.id)!==p.source||p.source.locked||p.matrix.some((v,i)=>v!==p.source.matrix[i])){this.setTool('select');return;}const n=p.result;this.setTool('select');this.addNode(n);}
   beginRim(){if(this.rimPick){this.setTool('select');return;}const nodes=this.movableNodes();if(nodes.length!==1||this.selection.size!==1)return;this.setTool('rim');this.rimPick={source:nodes[0],matrix:[...nodes[0].matrix],thickness:1.5,height:3,clearance:0.2,mode:'rim',axis:'Auto'};this.emit('tool');}
-  setRimAxis(axis){const p=this.rimPick;if(!p)return;p.axis=axis;p.profile=null;this.clearRimPreview();p.error=null;if(p.hit){try{p.profile=pickRim(p.source,p.hit.point,axis,p.hit.normal);this.previewRim();}catch(e){p.error=e.message;}}this.emit('tool');}
+  beginFill(){
+    if(this.rimPick?.fill){this.setTool('select');return;}
+    const nodes=this.movableNodes();if(this.disabled||this.busy||nodes.length!==1||this.selection.size!==1||nodes[0].hole)return;
+    this.setTool('fill');this.rimPick={fill:true,source:nodes[0],matrix:[...nodes[0].matrix],height:3,clearance:.2,mode:'insert',axis:'Auto'};this.emit('tool');
+  }
+  setFillMode(mode){
+    const p=this.rimPick;if(!p?.fill)return;p.mode=mode;this.setRimAxis(p.axis);
+  }
+  setRimAxis(axis){const p=this.rimPick;if(!p)return;p.axis=axis;p.profile=null;this.clearRimPreview();p.error=null;if(p.fill&&p.mode==='solidify'){this.previewRim();}else if(p.hit){try{p.profile=(p.fill?pickFill:pickRim)(p.source,p.hit.point,axis,p.hit.normal);this.previewRim();}catch(e){p.error=e.message;}}this.emit('tool');}
   clearRimPreview(){const p=this.rimPick;if(!p)return;if(p.ghost){this.viewport.helpers.remove(p.ghost);p.ghost.geometry.dispose();p.ghost.material.dispose();p.ghost=null;}p.result=null;this.viewport.requestRender();}
   clearRim(){this.clearRimPreview();this.rimPick=null;}
-  previewRim(){const p=this.rimPick;if(!p)return;this.clearRimPreview();p.error=null;if(!p.profile)return;try{const n=createRim(p.source,p.profile,p.thickness,p.height,p.clearance,p.mode);p.ghost=new THREE.Mesh(getGeometry(n).clone(),new THREE.MeshBasicMaterial({color:0x29c5ff,transparent:true,opacity:0.85,side:THREE.DoubleSide}));p.ghost.matrixAutoUpdate=false;p.ghost.matrix.fromArray(n.matrix);p.ghost.raycast=()=>{};this.viewport.helpers.add(p.ghost);p.result=n;this.viewport.requestRender();}catch(e){this.clearRimPreview();p.error=e.message;}}
-  applyRim(){const p=this.rimPick;if(!p?.result)return;if(this.node(p.source.id)!==p.source||p.source.locked||p.matrix.some((v,i)=>v!==p.source.matrix[i])){this.setTool('select');return;}const n=p.result;this.setTool('select');this.addNode(n);}
+  previewRim(){const p=this.rimPick;if(!p)return;this.clearRimPreview();p.error=null;p.solidInfo=null;if(!p.profile&&!(p.fill&&p.mode==='solidify'))return;try{let n;if(p.fill&&p.mode==='solidify'){p.solidInfo=solidifyOutline(p.source,p.axis);n=p.solidInfo.node;}else if(p.fill){n=createInsert(p.source,p.profile,p.height,p.clearance);}else{n=createRim(p.source,p.profile,p.thickness,p.height,p.clearance,p.mode);}p.ghost=new THREE.Mesh(getGeometry(n).clone(),new THREE.MeshBasicMaterial({color:0x29c5ff,transparent:true,opacity:0.85,side:THREE.DoubleSide}));p.ghost.matrixAutoUpdate=false;p.ghost.matrix.fromArray(n.matrix);p.ghost.raycast=()=>{};this.viewport.helpers.add(p.ghost);p.result=n;this.viewport.requestRender();}catch(e){this.clearRimPreview();p.error=e.message;}}
+  applyRim(){const p=this.rimPick;if(!p?.result)return;if(this.node(p.source.id)!==p.source||p.source.locked||p.matrix.some((v,i)=>v!==p.source.matrix[i])){this.setTool('select');return;}const n=p.result,replace=p.fill&&p.mode==='solidify';this.setTool('select');if(replace)this.replaceNodes([p.source.id],[n]);else this.addNode(n);}
 
   silhouette(){
     if(this.silhouettePick){this.setTool('select');return;}
@@ -580,6 +903,21 @@ export class Editor extends Emitter {
     this.setTool('select');this.replaceNodes([original.id],[original]);
   }
   clearConform(){this.clearConformPreview();const p=this.conform;if(p?.targetHL){this.viewport.helpers.remove(p.targetHL);p.targetHL.material.dispose();}this.conform=null;if(p && !p.accepted && this.node(p.source.id)===p.source){p.source.matrix=[...p.initialMatrix];this.touch([p.source]);}this.viewport.requestRender();}
+
+  beginPlaneToPlate() {
+    if(this.selection.size!==1 || this.movableNodes().length!==1)return;
+    this.setTool('planeToPlate');
+    if(this.tool==='planeToPlate')toast('Plane to Plate: click a face (Esc to cancel)');
+  }
+  pickPlaneToPlate(e) {
+    const hit=this.pickNode(e);
+    if(!hit || hit.faceIndex==null || !this.selection.has(hit.node.id) || hit.node.locked)return;
+    try {
+      const result=planeToPlateMatrix(hit.mesh.geometry,new THREE.Matrix4().fromArray(hit.node.matrix),hit.normal,hit.point);
+      result.toArray(hit.node.matrix);
+      this.setTool('select');this.sync();this.commit();this.emit('selection');
+    } catch(err) { toast(err.message,'error'); }
+  }
 
   beginFaceAlign() {
     if(this.tool==='faceAlign'){this.setTool('select');return;}
@@ -1688,9 +2026,10 @@ export class Editor extends Emitter {
     const size = b.max[axis] - b.min[axis];
     if (size < 1e-9) return;
     const f = value / size;
-    const s = uniform ? S(f, f, f) : S(axis === 'x' ? f : 1, axis === 'y' ? f : 1, axis === 'z' ? f : 1);
+    const targets=this.scaleTargets(nodes);if(!targets)return;
+    const s = (uniform || targets.linked) ? S(f, f, f) : S(axis === 'x' ? f : 1, axis === 'y' ? f : 1, axis === 'z' ? f : 1);
     const pivot = centred ? b.getCenter(new THREE.Vector3()) : new THREE.Vector3(b.min.x, b.min.y, b.min.z);
-    this.transformSelection(about(pivot, s), nodes);
+    this.scaleSelection(about(pivot, s), nodes, targets);
   }
 
   setPosition(axis, value) {

@@ -365,7 +365,33 @@ export class Inspector {
     custom.addEventListener('change', () => ed.setColor(custom.value, true));
     const transparent = h('input', { type: 'checkbox', checked: nodes.every((n) => n.transparent) });
     transparent.addEventListener('change', () => ed.patchSelection({ transparent: transparent.checked }));
-    pop.append(grid, h('div', { class: 'color-custom' }, custom, h('span', {}, 'Custom colour')), h('label', { class: 'check' }, transparent, 'Transparent (T)'));
+    pop.append(grid);
+    const irisPalette=this.app.settings?.irisPalette;
+    if(Array.isArray(irisPalette)){
+      const colours=irisPalette.filter(c=>c&&typeof c.hex==='string'&&/^#[0-9a-f]{6}$/i.test(c.hex));
+      if(colours.length){
+        const irisGrid=h('div',{class:'color-grid','aria-label':'Iris palette'});
+        for(const c of colours){
+          const title=c.name+' · '+c.hex;
+          const cell=h('button',{class:'color-cell',type:'button',style:{background:c.hex},title,'aria-label':title});
+          cell.addEventListener('click',()=>{ed.setColor(c.hex);close();});
+          irisGrid.append(cell);
+        }
+        pop.append(h('div',{class:'insp-note',style:{marginTop:'8px',paddingTop:'6px',borderTop:'1px solid var(--border)'}},'Iris palette'),irisGrid);
+      }
+    }
+    const spools=this.app.settings?.irisSpools;
+    if(Array.isArray(spools)&&spools.length===4){
+      const rack=h('div',{class:'color-grid',style:{gridTemplateColumns:'repeat(8,1fr)'}});
+      for(let i=0;i<4;i++){
+        const c=spools[i],valid=c&&/^#[0-9A-Fa-f]{6}$/.test(c.hex);
+        const cell=h('button',{class:'color-cell',type:'button',disabled:!valid,style:{background:valid?c.hex:'transparent'},title:'Iris spool '+(i+1)+(valid?' · '+c.name+' · '+c.hex:' · Empty')});
+        if(valid)cell.addEventListener('click',()=>{ed.setColor(c.hex);close();});
+        rack.append(cell);
+      }
+      pop.append(h('div',{class:'insp-note',style:{marginTop:'6px'}},'Iris spools'),rack);
+    }
+    pop.append(h('div', { class: 'color-custom' }, custom, h('span', {}, 'Custom colour')), h('label', { class: 'check' }, transparent, 'Transparent (T)'));
     if (nodes.every((n) => n.type === 'group')) {
       const mc = h('input', { type: 'checkbox', checked: nodes.every((n) => n.multicolor) });
       mc.addEventListener('change', () => ed.setMulticolor(mc.checked));
@@ -374,7 +400,11 @@ export class Inspector {
     document.body.append(pop);
     const r = this.host.getBoundingClientRect();
     pop.style.left = Math.max(8, r.left - 240) + 'px';
-    pop.style.top = Math.max(8, r.top + 40) + 'px';
+    // A large imported library must not push the remaining controls off-screen.
+    pop.style.boxSizing = 'border-box';
+    pop.style.maxHeight = 'calc(100vh - 16px)';
+    pop.style.overflowY = 'auto';
+    pop.style.top = Math.max(8, Math.min(r.top + 40, window.innerHeight - pop.offsetHeight - 8)) + 'px';
     const close = () => { pop.remove(); document.removeEventListener('pointerdown', outside, true); };
     const outside = (e) => { if (!pop.contains(e.target) && !anchor.contains(e.target)) close(); };
     setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
