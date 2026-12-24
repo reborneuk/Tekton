@@ -29,6 +29,18 @@ Editing is local. First-time dependency installation and optional depth-from-pho
 
 Windows x64 is the supported release target. Download the setup executable or portable ZIP from [Releases](https://github.com/reborneuk/Tekton/releases) when a tested release is available. Windows may show an unknown-publisher warning for unsigned builds; verify the download before running it. Do not disable antivirus or system security.
 
+
+
+## A note about Iris
+
+Throughout Tekton, you may notice references to Iris. This is a separate application I developed for painting, colouring and texturing 3D models, particularly for multicolour 3D printing.
+
+As I use both applications in my own workflow, I've integrated some functionality to allow models and colour palettes to be transferred between them.
+
+Iris is not included with Tekton and is entirely optional. You do not need Iris to use Tekton or its multicolour 3MF export functionality.
+
+
+
 ### Run from source
 
 Install [Node.js 24](https://nodejs.org/) and Git. Open a terminal inside the extracted or cloned source folder:
